@@ -1,0 +1,84 @@
+# Developing TestOrder
+
+## Packages
+
+| Package | Contents |
+| --- | --- |
+| `TestOrder` | The tool. Its tags follow the steps: `Orders`, `Record`, `Replay`, `Search`, `Explain` and `Use`. |
+| `TestOrder-Planted`, `TestOrder-Planted-Elsewhere` | The planted cases. |
+| `TestOrder-Tests` | The tests. The tag `Images` has the ones that start images, and `Models` the others. |
+
+The baseline has the groups `Core`, `Planted`, `Tests` and `default`, which is
+`Core`.
+
+## The planted cases
+
+A planted case is a small test class whose victim, culprit and right answer are
+written in the class comment. There is one for each kind of failure: one
+culprit, two culprits that are both needed, two of which one is enough, a test
+that hides the failure, a shared resource, a parametrized test, a culprit in
+another package, a subscription that stays, a victim that fails at random, a
+victim that fails alone, and a run that hangs.
+
+Their victims fail on purpose, and one of their tests never ends. So run
+`TestOrder-Tests`, which replays them in copies, and not the planted packages.
+
+## The tests
+
+```smalltalk
+Metacello new
+	baseline: 'TestOrder';
+	repository: 'tonel:///path/to/pharo-test-order/src';
+	load: 'Tests'
+```
+
+The tests that start images copy the image file on the disk and load the planted
+cases of the running image in the copy. Two variables of the environment change
+what they do:
+
+- `TESTORDER_WORKERS`: how many images may run at once.
+- `TESTORDER_REPETITIONS`: how many times each planted case is solved. An answer
+  must be right each time.
+
+`TOExhaustiveSearchTest` checks the search without trusting it. It tries every
+sublist of small lists, in the order of the list, and checks two things: the
+list that the tool gives fails, and no list with one test fewer taken from it
+does. It does this for many models in memory, whose rules are random, and for
+planted cases in real images.
+
+## The code that runs in a copy
+
+`TOImageScript` is not loaded in a copy. `TOScriptWriter` writes each of its
+methods as a block, so its instance side has rules: no instance variables, no
+`super`, `self` only to call its own methods, an answer only as the last
+statement, four arguments at most, and nothing that a stock image of a supported
+version does not have. `TOScriptWriterTest` checks the rules that can be
+checked, and `TOBrokenScript` breaks each of them on purpose.
+
+## Critiques that stay
+
+Run the critiques of Pharo on all the packages before a change is merged. These
+kinds stay, for these reasons:
+
+- In `TOImageScript`: globals read with `Smalltalk globals`, because a script
+  has no class to ask for an environment; `isKindOf:`, `perform:` and
+  `instVarNamed:`, because it meets foreign objects and several versions of
+  Pharo; `== nil`, because an unknown object must not receive a message;
+  `methodDict`, because reading a method in another way can change the image; no
+  guard clause, because an answer in the middle of a method cannot be written as
+  a block; `do:` with several actions in its block.
+- In `TOBrokenScript`: everything, because it breaks the rules on purpose.
+- In the planted packages: test classes outside a package named `-Tests`,
+  because these tests fail by design and must not run with the others; and
+  `= true`, because the variable can be `nil`.
+- Long or complex methods, where one loop reads lines of a file or runs copies
+  side by side; many arguments or variables, where a test has five parts that
+  name it; and one short comma in a loop, which a stream would not make clearer.
+- `BaselineOfTestOrder` is not referenced, and `specification` is on the
+  subcommands of `TOCommand` only.
+
+## Continuous integration
+
+`ci.yml` runs the tests on each stable version of Pharo that the badge of the
+README names. The job `All jobs passed` is the one to require. `optional.yml`
+runs them on the development version, which a change in Pharo can break.

@@ -1,0 +1,91 @@
+# Command line
+
+Load TestOrder in an image and save it. This page calls it `Tools.image`. The
+image to explain is given with `--image`. It can be the same file. It is copied,
+never changed, and it does not need TestOrder.
+
+```sh
+pharo Tools.image testorder --help
+pharo Tools.image testorder find --help
+```
+
+In Pharo 13, the command line does not find commands of this kind by itself.
+Write `clap` first:
+
+```sh
+pharo Tools.image clap testorder --help
+```
+
+A relative path starts at the folder where you type the command.
+
+A command ends with the status 0 when it did its work. It ends with 1, and
+prints the reason, when an option is wrong, when a file is missing, or when
+`find` found no list.
+
+## Options of every subcommand
+
+| Option | Meaning |
+| --- | --- |
+| `--image` | The image to use. Required. |
+| `--run` | The file of the [run](runs.md). `record` and `import` write it, `find` reads it. Required. |
+| `--vm` | The virtual machine for the image. By default, the one that runs `Tools.image`. Give it when the two images have different versions of Pharo. |
+| `--limit` | The time in seconds that one replay may take. |
+| `--folder` | The folder in which TestOrder makes its own folder for the copies. By default, the folder for temporary files. |
+
+## `record`
+
+Runs the tests of packages in a copy of the image, and writes the run.
+
+```sh
+pharo Tools.image testorder record --image My.image --packages 'My-Tests,Other-.*' --run all.run
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--packages` | Names of packages with commas between them. A name can be a regular expression, as for the command `test` of Pharo. Required. |
+| `--seed` | The seed to give to the runner of the image. |
+| `--deprecations-as-errors` | Treat deprecations as errors, as the CI of Pharo does. Pharo 13 has no such option and ignores it. |
+
+## `import`
+
+Reads the order from what a CI build of Pharo left. It runs no test.
+
+```sh
+pharo Tools.image testorder import --image My.image --console console.txt --reports reports --run build.run
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--console` | The file with the console of the build. |
+| `--reports` | The folder with the JUnit reports of the build. |
+
+At least one of them is required. [Runs](runs.md) says what each of them holds.
+
+## `find`
+
+Searches which earlier tests make the victim fail, and writes the report.
+
+```sh
+pharo Tools.image testorder find --image My.image --run all.run \
+	--victim 'FooTest>>#testBar' --workers 4 --report report.md --snippet snippet.st
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--victim` | The test that fails. Without this option, the run must have exactly one failure. |
+| `--workers` | How many images may run at once. |
+| `--repeat` | How many times a list is replayed to know that its result is stable. |
+| `--hiders` | How many tests that hide the failure to look for. 0 leaves this step out. |
+| `--report` | The file for the report. By default, the report goes to the console. |
+| `--snippet` | The file for the code that reproduces the failure. |
+
+Run the snippet in a copy of the image, because it changes what the tests
+change:
+
+```sh
+pharo Copy.image st snippet.st --quit
+```
+
+In Pharo 13, the image takes every command line that names a file ending in
+`.st` for its own command `st`. So give the snippet another name there, such as
+`--snippet snippet.txt`, and rename the file before you run it.
