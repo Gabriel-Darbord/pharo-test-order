@@ -77,17 +77,18 @@ TOScriptWriter >> brokenRules [
 
 { #category : 'private' }
 TOScriptWriter >> methodsReachableFrom: aSelector [
+	"I compare selectors: a method can be wrapped by a coverage tool, and the wrapper is not equal to itself."
 
 	| found todo |
 	found := OrderedCollection new.
 	todo := OrderedCollection with: aSelector.
 	[ todo isEmpty ] whileFalse: [
-			| method |
-			method := scriptClass >> todo removeFirst.
-			(found includes: method) ifFalse: [
-					found add: method.
-					todo addAll: ((self selfSendsIn: method) collect: [ :each | each selector ]) ] ].
-	^ found
+			| selector |
+			selector := todo removeFirst.
+			(found includes: selector) ifFalse: [
+					found add: selector.
+					todo addAll: ((self selfSendsIn: scriptClass >> selector) collect: [ :each | each selector ]) ] ].
+	^ found collect: [ :each | scriptClass >> each ]
 ]
 
 { #category : 'checking' }

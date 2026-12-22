@@ -46,3 +46,13 @@ TOScriptWriterTest >> testScriptOfTheImageKeepsTheRules [
 
 	self assertEmpty: (TOScriptWriter on: TOImageScript) brokenRules
 ]
+
+{ #category : 'tests' }
+TOScriptWriterTest >> testScriptOfWrappedMethods [
+	"A coverage tool puts its own objects in the place of the methods. The writer once wrote each of them again and again."
+
+	| writer write |
+	writer := TOScriptWriter on: TOImageScript.
+	write := [ writer sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' ) ].
+	self assert: (TOWrappedMethod in: TOImageScript during: write) equals: write value
+]

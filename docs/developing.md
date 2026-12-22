@@ -68,6 +68,8 @@ kinds stay, for these reasons:
   guard clause, because an answer in the middle of a method cannot be written as
   a block; `do:` with several actions in its block.
 - In `TOBrokenScript`: everything, because it breaks the rules on purpose.
+- In `TOWrappedMethod`: `methodDict`, because it takes the place of methods, as a
+  coverage tool does.
 - In the planted packages: test classes outside a package named `-Tests`,
   because these tests fail by design and must not run with the others; and
   `= true`, because the variable can be `nil`.
@@ -82,3 +84,8 @@ kinds stay, for these reasons:
 `ci.yml` runs the tests on each stable version of Pharo that the badge of the
 README names. The job `All jobs passed` is the one to require. `optional.yml`
 runs them on the development version, which a change in Pharo can break.
+
+Both measure the coverage of `TestOrder`. For this, smalltalkCI puts an object
+of its own in the place of each method until the method runs. Code that reads
+methods, such as `TOScriptWriter`, must work with these objects too. They are not
+there when you run the tests in your image.
