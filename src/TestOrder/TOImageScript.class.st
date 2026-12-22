@@ -333,11 +333,13 @@ TOImageScript >> listNamedTests: steps on: aStream [
 
 { #category : 'listing' }
 TOImageScript >> listPackages: request on: aStream [
+	"A pattern that matches no package is missing, as a name that no package has."
 
-	| names present |
-	names := (self fieldsOf: 'package' in: request) , (self packagesMatching: (self fieldsOf: 'pattern' in: request)).
+	| names patterns present |
+	patterns := self fieldsOf: 'pattern' in: request.
+	names := (self fieldsOf: 'package' in: request) , (self packagesMatching: patterns).
 	present := names select: [ :each | Object packageOrganizer hasPackage: each ].
-	names reject: [ :each | present includes: each ] thenDo: [ :each |
+	(names copyWithoutAll: present) , (patterns select: [ :each | (self packagesMatching: { each }) isEmpty ]) do: [ :each |
 			self
 				write: {
 						'missing'.

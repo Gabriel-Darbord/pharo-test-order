@@ -26,6 +26,13 @@ TOCommandTest >> defaultTimeLimit [
 ]
 
 { #category : 'private' }
+TOCommandTest >> failureText [
+	"Clap prints this text on the error output when the image ends."
+
+	^ context exitException messageText
+]
+
+{ #category : 'private' }
 TOCommandTest >> imageOption [
 
 	^ {
@@ -114,7 +121,8 @@ TOCommandTest >> testFindNothing [
 					 '--victim'.
 					 'TOPlantedOneCulpritTest>>#testNeedsNoMark' } , self imageOption)
 		equals: 1.
-	self assert: (self printed includesSubstring: 'did not fail again')
+	self assert: (self printed includesSubstring: 'did not fail again').
+	self assert: self failureText equals: 'No list of tests was found'
 ]
 
 { #category : 'tests' }
@@ -127,7 +135,7 @@ TOCommandTest >> testFindWithoutVictim [
 					 '--run'.
 					 (self pathOf: 'planted.run') } , self imageOption)
 		equals: 1.
-	self assert: (self printed includesSubstring: 'The run has 0 failures')
+	self assert: self failureText equals: 'The run has no failure. Name the test to explain with --victim'
 ]
 
 { #category : 'tests' }
@@ -160,22 +168,22 @@ TOCommandTest >> testImport [
 TOCommandTest >> testMissingFile [
 
 	self assert: (self statusOf: #( 'find' '--run' 'no-such.run' )) equals: 1.
-	self assert: (self printed includesSubstring: 'There is no file ').
-	self assert: (self printed includesSubstring: 'no-such.run')
+	self assert: (self failureText includesSubstring: 'There is no file ').
+	self assert: (self failureText includesSubstring: 'no-such.run')
 ]
 
 { #category : 'tests' }
 TOCommandTest >> testMissingOption [
 
 	self assert: (self statusOf: #( 'record' '--packages' 'Kernel-Tests' )) equals: 1.
-	self assert: (self printed includesSubstring: 'The option --image is missing')
+	self assert: self failureText equals: 'The option --image is missing'
 ]
 
 { #category : 'tests' }
 TOCommandTest >> testOptionThatNeedsANumber [
 
 	self assert: (self statusOf: #( 'record' '--limit' 'soon' ) , self imageOption) equals: 1.
-	self assert: (self printed includesSubstring: 'The option --limit needs a number, not soon')
+	self assert: self failureText equals: 'The option --limit needs a number, not soon'
 ]
 
 { #category : 'tests' }

@@ -84,11 +84,13 @@ TORecorderTest >> testParametersHaveTheirOwnTests [
 { #category : 'tests' }
 TORecorderTest >> testPattern [
 
-	| order |
-	order := self recorder orderOfPackages: #( 'TestOrder-Planted.*' ).
+	| recorder order |
+	recorder := self recorder.
+	order := recorder orderOfPackages: #( 'TestOrder-Planted.*' 'No-Such-.*' ).
 	self
 		assertCollection: (order suites collect: [ :each | each name ])
-		hasSameElements: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' )
+		hasSameElements: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' ).
+	self assert: recorder missing equals: #( 'No-Such-.*' )
 ]
 
 { #category : 'tests' }

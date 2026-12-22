@@ -48,11 +48,11 @@ TOCommand class >> specificationNamed: aSymbol [
 
 { #category : 'execution' }
 TOCommand >> execute [
-	"Every error that a user can cause has a text for the user. The others keep their stack."
+	"Every error that a user can cause has a text for the user, which Clap prints. The others keep their stack."
 
 	[ self run ]
 		on: TOError , FileException
-		do: [ :error | self exitFailure: error messageText ]
+		do: [ :error | self context exitFailure: error messageText ]
 ]
 
 { #category : 'options' }
@@ -62,14 +62,6 @@ TOCommand >> existingFileAt: aSymbol [
 	file := self fileAt: aSymbol.
 	file exists ifFalse: [ TOError signal: 'There is no file ' , file fullName ].
 	^ file
-]
-
-{ #category : 'execution' }
-TOCommand >> exitFailure: aString [
-	"The status alone says nothing to the user."
-
-	self print: aString.
-	self context exitFailure: aString
 ]
 
 { #category : 'options' }

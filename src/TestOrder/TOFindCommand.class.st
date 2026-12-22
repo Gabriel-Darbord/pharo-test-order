@@ -42,7 +42,7 @@ TOFindCommand >> run [
 		logTo: [ :text | self print: text ];
 		investigate.
 	self writeReportOf: investigation.
-	investigation isFound ifFalse: [ self exitFailure: 'No list of tests was found' ]
+	investigation isFound ifFalse: [ self context exitFailure: 'No list of tests was found' ]
 ]
 
 { #category : 'execution' }
@@ -51,6 +51,7 @@ TOFindCommand >> victimOf: aRun [
 	^ self option: #victim ifAbsent: [
 			  | failures |
 			  failures := aRun failures.
+			  failures ifEmpty: [ TOError signal: 'The run has no failure. Name the test to explain with --victim' ].
 			  failures size = 1 ifFalse: [
 					  TOError signal: ('The run has {1} failures. Name one with --victim: {2}' format: {
 								   failures size.

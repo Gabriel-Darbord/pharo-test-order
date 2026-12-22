@@ -247,14 +247,14 @@ TOReport >> writeOn: aStream [
 
 { #category : 'writing' }
 TOReport >> writeRun [
+	"A run that was written by hand has no origin, image and VM."
 
 	| run |
 	run := investigation run.
-	self item: 'Image: ' , run imageVersion.
-	self item: 'Virtual machine: ' , run vmVersion.
-	self item: ('Order: {1}. {2} tests, the victim is the last one.' format: {
-				 run origin.
-				 (run orderUntil: investigation victim) size }).
+	run imageVersion ifNotEmpty: [ :text | self item: 'Image: ' , text ].
+	run vmVersion ifNotEmpty: [ :text | self item: 'Virtual machine: ' , text ].
+	run origin ifNotEmpty: [ :text | self item: 'Run: ' , text ].
+	self item: ('Order: {1} tests, the victim is the last one' format: { (run orderUntil: investigation victim) size }).
 	investigation failure ifNotNil: [ :failure |
 			self item: 'Failure: ' , (self textOf: failure).
 			failure assertion ifNotEmpty: [ :assertion | self item: 'Assertion: ' , (self code: assertion) ] ]
