@@ -1,0 +1,119 @@
+"
+I test TOOrder, with TOSuite and TOTest.
+"
+Class {
+	#name : 'TOOrderTest',
+	#superclass : 'TOModelTestCase',
+	#category : 'TestOrder-Tests-Models',
+	#package : 'TestOrder-Tests',
+	#tag : 'Models'
+}
+
+{ #category : 'private' }
+TOOrderTest >> order [
+
+	^ self orderOf: {
+			  ('First' -> #( 'A>>#testOne' 'B>>#testOne' 'A>>#testTwo' )).
+			  ('Second' -> #( 'A>>#testOne' 'C>>#testVictim' )) }
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testEmptySuitesAreLeftOut [
+
+	| order shorter |
+	order := self order.
+	shorter := order without: order suites first tests.
+	self assert: (shorter suites collect: [ :each | each name ]) equals: #( 'Second' )
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testFollowedByKeepsTheSuiteLimits [
+
+	self assert: (self order followedBy: self order) suites size equals: 4
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testGroups [
+
+	| order |
+	order := self order.
+	self assert: ((order groupsBySuite: order testsBeforeVictim) collect: [ :each | each size ] as: Array) equals: #( 3 1 ).
+	self assert: ((order groupsByClass: order testsBeforeVictim) collect: [ :each | self namesOf: each ] as: Array) equals: {
+			#( 'A>>#testOne' 'A>>#testTwo' ).
+			#( 'B>>#testOne' ).
+			#( 'A>>#testOne' ) }.
+	self assert: (order groupsByTest: order testsBeforeVictim) size equals: 4
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testInsertingBeforeVictimStaysInItsSuite [
+
+	| order added |
+	order := self order.
+	added := order insertingBeforeVictim: { order tests second }.
+	self assert: added suites size equals: 2.
+	self assert: (self namesOf: added suites second tests) equals: #( 'A>>#testOne' 'B>>#testOne' 'C>>#testVictim' )
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testNameOfAParametrizedTest [
+
+	| test |
+	test := TOTest
+		        builderName: 'P'
+		        className: 'P'
+		        selector: 'testIt'
+		        index: 2
+		        label: 'testIt(#number->2)'.
+	self assert: test name equals: 'P>>#testIt(#number->2)'.
+	self assert: (test isNamed: 'P>>testIt').
+	self deny: (test isNamed: 'P>>#testIt(#number->1)')
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testNamesOfTests [
+
+	| test |
+	test := TOTest named: ' SetTest>>testAdd '.
+	self assert: test className equals: 'SetTest'.
+	self assert: test selector equals: 'testAdd'.
+	self assert: test name equals: 'SetTest>>#testAdd'.
+	self should: [ TOTest named: 'testAdd' ] raise: TOError
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testSeedStaysWithTheSuite [
+
+	| suite |
+	suite := (TOSuite named: 'S' tests: { (TOTest named: 'A>>#testOne') })
+		         seed: 7;
+		         yourself.
+	self assert: (suite select: [ :each | true ]) seed equals: 7
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testTestsAreComparedByPlace [
+	"A>>#testOne is there twice. Leaving out the first one keeps the second one."
+
+	| order |
+	order := self order.
+	self
+		assert: (self namesOf: (order without: { order tests first }) tests)
+		equals: #( 'B>>#testOne' 'A>>#testTwo' 'A>>#testOne' 'C>>#testVictim' ).
+	self assert: (self namesOf: (order keeping: { order tests fourth }) tests) equals: #( 'A>>#testOne' )
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testUpTo [
+
+	| order |
+	order := self order.
+	self assert: (self namesOf: (order upTo: order tests second) tests) equals: #( 'A>>#testOne' 'B>>#testOne' )
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testVictimIsTheLastTest [
+
+	self assert: self order victim name equals: 'C>>#testVictim'.
+	self assert: (self namesOf: self order testsBeforeVictim) equals: #( 'A>>#testOne' 'B>>#testOne' 'A>>#testTwo' 'A>>#testOne' )
+]

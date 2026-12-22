@@ -1,0 +1,134 @@
+"
+I test TORecorder, in copies of an image and in the image that runs me.
+"
+Class {
+	#name : 'TORecorderTest',
+	#superclass : 'TestCase',
+	#category : 'TestOrder-Tests-Images',
+	#package : 'TestOrder-Tests',
+	#tag : 'Images'
+}
+
+{ #category : 'accessing' }
+TORecorderTest class >> resources [
+
+	^ { TOPlantedImage }
+]
+
+{ #category : 'accessing' }
+TORecorderTest >> defaultTimeLimit [
+
+	^ 30 minutes
+]
+
+{ #category : 'private' }
+TORecorderTest >> namesIn: aRun [
+
+	^ aRun order tests collect: [ :each | each name ] as: Array
+]
+
+{ #category : 'private' }
+TORecorderTest >> recorder [
+
+	^ TORecorder on: TOPlantedImage current replayer
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testMissingPackage [
+
+	| recorder order |
+	recorder := self recorder.
+	order := (recorder
+		          runFromConsole: (TOConsoleReader on: '[unix] Beginning to run tests of TestOrder-Planted-Elsewhere with random seed 5
+[unix] Beginning to run tests of No-Such-Tests with random seed 5
+')
+		          reports: nil) order.
+	self assert: recorder missing equals: #( 'No-Such-Tests' ).
+	self assert: (order suites collect: [ :each | each name ] as: Array) equals: #( 'TestOrder-Planted-Elsewhere' ).
+	self assert: order suites first seed equals: 5
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testOrderOfReports [
+
+	| folder recorder run |
+	folder := FileSystem memory / 'reports'.
+	folder ensureCreateDirectory.
+	folder / 'Tests-Test.xml' writeStreamDo: [ :stream |
+			stream << '<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="TestOrder-Planted-Elsewhere" tests="3" timestamp="6:12:38 pm" failures="1" errors="0" time="1">
+	<testcase classname="Unix64.Tests.TestOrder.Planted.Elsewhere.TOPlantedElsewhereTest" name="testReversesArrays" time="0.0"></testcase>
+	<testcase classname="Unix64.Tests.TestOrder.Planted.Elsewhere.TOPlantedElsewhereTest" name="testOfAnotherVersion" time="0.0"></testcase>
+	<testcase classname="Unix64.Tests.TestOrder.Planted.Elsewhere.TOPlantedElsewhereTest" name="testJoinsStrings" time="0.0"><failure type="TestFailure" message="Bad"></failure></testcase>
+</testsuite>' ].
+	recorder := self recorder.
+	run := recorder runFromReports: (TOJUnitReader readFrom: folder).
+	self
+		assert: (self namesIn: run)
+		equals: #( 'TOPlantedElsewhereTest>>#testReversesArrays' 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
+	self assert: (run failures collect: [ :each | each name ] as: Array) equals: #( 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
+	self assert: recorder missing equals: #( 'TOPlantedElsewhereTest>>testOfAnotherVersion' )
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testParametersHaveTheirOwnTests [
+
+	| names |
+	names := (self recorder orderOfPackages: #( 'TestOrder-Planted' )) tests collect: [ :each | each name ] as: Array.
+	self
+		assertCollection: names
+		includesAll:
+		#( 'TOPlantedParametrizedTest>>#testLeavesNumber(#number->1)' 'TOPlantedParametrizedTest>>#testLeavesNumber(#number->2)' )
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testPattern [
+
+	| order |
+	order := self recorder orderOfPackages: #( 'TestOrder-Planted.*' ).
+	self
+		assertCollection: (order suites collect: [ :each | each name ])
+		hasSameElements: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' )
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunOrderWithResourceAndFailure [
+
+	| order run |
+	order := TOOrder suites: { (TOPlantedImage current
+			          suite: 'Planted'
+			          of: #( 'TOPlantedResourceTest>>#testReadsFirstItem' 'TOPlantedAloneTest>>#testAlwaysFails' )) }.
+	run := self recorder runOrder: order.
+	self assert: (self namesIn: run) equals: #( 'TOPlantedResourceTest>>#testReadsFirstItem'
+	   'TOPlantedAloneTest>>#testAlwaysFails' ).
+	self assert: run order suites first resources asArray equals: #( 'TOPlantedResource' ).
+	self assert: (run failures collect: [ :each | each name ] as: Array) equals: #( 'TOPlantedAloneTest>>#testAlwaysFails' ).
+	self assert: (run resultOf: run failures first) exceptionName equals: 'TestFailure'
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunPackages [
+
+	| run |
+	run := self recorder runPackages: #( 'TestOrder-Planted-Elsewhere' ).
+	self assert: (run order suites collect: [ :each | each name ] as: Array) equals: #( 'TestOrder-Planted-Elsewhere' ).
+	self
+		assertCollection: (self namesIn: run)
+		hasSameElements: #( 'TOPlantedElsewhereTest>>#testCompilesGreeting' 'TOPlantedElsewhereTest>>#testJoinsStrings'
+			   'TOPlantedElsewhereTest>>#testReversesArrays' ).
+	run order tests do: [ :each | self assert: (run resultOf: each) outcome equals: 'passed' ].
+	self assert: run imageVersion equals: SystemVersion current asString.
+	self denyEmpty: run vmVersion
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunSuiteInThisImage [
+
+	| run |
+	run := (TORecorder on: TOThisImage new) runSuite: TOVerdictTest buildSuite.
+	self
+		assertCollection: (self namesIn: run)
+		hasSameElements: (TOVerdictTest buildSuite tests collect: [ :each | 'TOVerdictTest>>#' , each selector ]).
+	self assertEmpty: run failures.
+	self assert: run imageVersion equals: SystemVersion current asString
+]

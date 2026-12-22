@@ -1,0 +1,115 @@
+"
+I test TORun, and that TORunFormat reads back what it writes.
+"
+Class {
+	#name : 'TORunTest',
+	#superclass : 'TOModelTestCase',
+	#category : 'TestOrder-Tests-Models',
+	#package : 'TestOrder-Tests',
+	#tag : 'Models'
+}
+
+{ #category : 'private' }
+TORunTest >> sampleRun [
+
+	| run order |
+	order := TOOrder suites: {
+			         ((TOSuite
+				           named: 'One-Tests'
+				           tests: {
+						           (TOTest named: 'A>>#testOne').
+						           (TOTest
+							            builderName: 'B'
+							            className: 'P'
+							            selector: 'testIt'
+							            index: 2
+							            label: 'testIt(#text->''a	b'')') }
+				           resources: #( 'AResource' ))
+				          seed: 42;
+				          yourself).
+			         (TOSuite named: 'Two-Tests' tests: { (TOTest named: 'A>>#testVictim') }) }.
+	run := TORun order: order.
+	run
+		imageVersion: 'Pharo-15';
+		vmVersion: 'v12';
+		origin: '100% made up';
+		deprecationsAsErrors: true.
+	run resultOf: order tests first put: (TOResult outcome: 'passed').
+	run resultOf: order victim put: (TOResult
+			 outcome: 'failed'
+			 exceptionName: 'TestFailure'
+			 assertion: 'A>>#testVictim: self assert: false'
+			 messageText: self twoLines).
+	^ run
+]
+
+{ #category : 'tests' }
+TORunTest >> testAnotherFileIsNoRun [
+
+	self should: [ (TORunFormat on: 'Hello' readStream) read ] raise: TOError
+]
+
+{ #category : 'tests' }
+TORunTest >> testFailures [
+
+	self assert: (self namesOf: self sampleRun failures) equals: #( 'A>>#testVictim' )
+]
+
+{ #category : 'tests' }
+TORunTest >> testFileOnTheDisk [
+	"The second time, the file is there already."
+
+	| file |
+	file := FileSystem memory / 'failing.run'.
+	2 timesRepeat: [ self sampleRun writeTo: file ].
+	self assert: (TORun readFrom: file) order size equals: 3
+]
+
+{ #category : 'tests' }
+TORunTest >> testMissingFile [
+
+	self should: [ TORun readFrom: FileSystem memory / 'nothing.run' ] raise: TOError
+]
+
+{ #category : 'tests' }
+TORunTest >> testReadsWhatItWrites [
+
+	| run copy |
+	run := self sampleRun.
+	copy := (TORunFormat on: (self textOf: run) readStream) read.
+	self assert: (copy order hasSameTestsAs: run order).
+	self assert: (self namesOf: copy order tests) equals: (self namesOf: run order tests).
+	self assert: copy imageVersion equals: 'Pharo-15'.
+	self assert: copy vmVersion equals: 'v12'.
+	self assert: copy origin equals: '100% made up'.
+	self assert: copy deprecationsAsErrors.
+	self assert: copy order suites first seed equals: 42.
+	self assert: copy order suites first resources equals: #( 'AResource' ).
+	self assert: copy order suites second seed isNil.
+	self assert: (copy resultOf: copy order victim) messageText equals: self twoLines.
+	self assert: (copy resultOf: copy order tests second) isNil.
+	self assert: (self textOf: copy) equals: (self textOf: run)
+]
+
+{ #category : 'tests' }
+TORunTest >> testTestNamedPrefersTheOneThatFailed [
+
+	| run |
+	run := TORun order: (self orderOf: { ('S' -> #( 'A>>#testOne' 'A>>#testOne' 'A>>#testOne' )) }).
+	run resultOf: run order tests second put: self failure.
+	self assert: (run testNamed: 'A>>testOne') identicalTo: run order tests second.
+	self should: [ run testNamed: 'A>>testTwo' ] raise: TOError
+]
+
+{ #category : 'private' }
+TORunTest >> textOf: aRun [
+
+	^ String streamContents: [ :stream | (TORunFormat on: stream) write: aRun ]
+]
+
+{ #category : 'private' }
+TORunTest >> twoLines [
+
+	^ 'Got
+nothing' withUnixLineEndings
+]

@@ -1,0 +1,151 @@
+"
+I am the exact order in which tests run: a list of suites, each a list of tests. I am a list and never a seed, because removing a test changes what a seed gives for the others.
+
+I never change. A shorter order is another object, which shares my tests and keeps my suite limits:
+
+	| order |
+	order := TOOrder suites: { TOSuite named: 'Collections-Tests' tests: {
+		TOTest className: 'SetTest' selector: 'testAdd'.
+		TOTest className: 'BagTest' selector: 'testAdd' } }.
+	order without: { order tests first }
+"
+Class {
+	#name : 'TOOrder',
+	#superclass : 'Object',
+	#instVars : [
+		'suites'
+	],
+	#category : 'TestOrder-Orders',
+	#package : 'TestOrder',
+	#tag : 'Orders'
+}
+
+{ #category : 'instance creation' }
+TOOrder class >> suites: aCollection [
+	"A suite without tests has no effect on a run, so I leave it out."
+
+	^ self new setSuites: (aCollection reject: [ :each | each isEmpty ])
+]
+
+{ #category : 'copying' }
+TOOrder >> followedBy: anOrder [
+	"The two orders keep their own suites, even when the names are the same."
+
+	^ self class suites: suites , anOrder suites
+]
+
+{ #category : 'grouping' }
+TOOrder >> groupsByClass: aCollection [
+	"Answer these of my tests as groups, one for each class in each suite. The tests of a class may be apart in the order."
+
+	^ (self keeping: aCollection) suites flatCollect: [ :suite |
+		  suite classNames collect: [ :className | suite tests select: [ :each | each className = className ] ] ]
+]
+
+{ #category : 'grouping' }
+TOOrder >> groupsBySuite: aCollection [
+	"Answer these of my tests as groups, one for each suite."
+
+	^ (self keeping: aCollection) suites collect: [ :each | each tests ]
+]
+
+{ #category : 'grouping' }
+TOOrder >> groupsByTest: aCollection [
+	"Answer these of my tests, each as a group of its own."
+
+	^ aCollection asArray collect: [ :each | { each } ]
+]
+
+{ #category : 'comparing' }
+TOOrder >> hasSameTestsAs: anOrder [
+
+	^ suites size = anOrder suites size and: [
+			  suites with: anOrder suites do: [ :mine :other |
+					  mine tests size = other tests size ifFalse: [ ^ false ].
+					  mine tests with: other tests do: [ :a :b | (a isSameTestAs: b) ifFalse: [ ^ false ] ] ].
+			  true ]
+]
+
+{ #category : 'copying' }
+TOOrder >> insertingBeforeVictim: aCollection [
+	"The tests go into the suite of the victim, because a suite of their own would end the suite that the victim shares with the tests before it, and reset its resources."
+
+	| last |
+	last := suites last.
+	^ self class suites: suites allButLast , { (last withTests: last tests allButLast , aCollection asArray , { last tests last }) }
+]
+
+{ #category : 'copying' }
+TOOrder >> keeping: aCollection [
+	"Answer my order with these of my tests only. Where a test is counts, not only what it names, so I compare by identity."
+
+	| kept |
+	kept := aCollection asIdentitySet.
+	^ self class suites: (suites collect: [ :suite | suite select: [ :each | kept includes: each ] ])
+]
+
+{ #category : 'printing' }
+TOOrder >> printOn: aStream [
+
+	super printOn: aStream.
+	aStream << '(' << self size asString << ' tests in ' << suites size asString << ' suites)'
+]
+
+{ #category : 'initialization' }
+TOOrder >> setSuites: aCollection [
+
+	suites := aCollection asArray
+]
+
+{ #category : 'accessing' }
+TOOrder >> size [
+
+	^ suites sumNumbers: [ :each | each tests size ]
+]
+
+{ #category : 'accessing' }
+TOOrder >> suites [
+
+	^ suites
+]
+
+{ #category : 'accessing' }
+TOOrder >> tests [
+
+	^ suites flatCollect: [ :each | each tests ]
+]
+
+{ #category : 'accessing' }
+TOOrder >> testsBeforeVictim [
+
+	^ self tests allButLast
+]
+
+{ #category : 'copying' }
+TOOrder >> upTo: aTest [
+	"Answer my order until this test, which is its last one."
+
+	| found |
+	found := false.
+	^ self class suites: (suites collect: [ :suite |
+				   suite select: [ :each |
+						   | wanted |
+						   wanted := found not.
+						   each == aTest ifTrue: [ found := true ].
+						   wanted ] ])
+]
+
+{ #category : 'accessing' }
+TOOrder >> victim [
+	"The test that a replay of me is about: the last one."
+
+	^ suites last tests last
+]
+
+{ #category : 'copying' }
+TOOrder >> without: aCollection [
+
+	| removed |
+	removed := aCollection asIdentitySet.
+	^ self class suites: (suites collect: [ :suite | suite reject: [ :each | removed includes: each ] ])
+]
