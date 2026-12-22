@@ -1,0 +1,987 @@
+"
+My methods are the code that runs in a copy of the image: they run an order of tests, list the tests of packages, and describe the state of the image.
+
+A copy must stay as the user gave it, or a test may answer something else. So I am not loaded there. TOScriptWriter writes my methods as one piece of code in which each method is a block, and the copy evaluates it:
+
+	(TOScriptWriter on: TOImageScript) sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' )
+
+That works because my instance side keeps these rules, which a test checks:
+
+- it has no instance variables, and `self` only receives messages that I implement, and is not used otherwise;
+- a method answers with its last statement only;
+- a method takes four arguments at most;
+- nothing is used that a stock image of a supported version lacks, without a check.
+
+A plan is a text file. Each line is a list of fields separated by tabs, and the first field says what the line is:
+
+	deprecations as errors
+	suite	name
+	test	number	builder class	class	selector	index
+	do	action	argument ...
+
+The log uses the same form: `begin` and `end` lines around each test, `missing` for a test that the image has not, `failure` lines at the end, and `done` when the plan came to its end. The source of a failed statement is read after the last test, because reading can change what later tests see.
+"
+Class {
+	#name : 'TOImageScript',
+	#superclass : 'Object',
+	#category : 'TestOrder-Replay',
+	#package : 'TestOrder',
+	#tag : 'Replay'
+}
+
+{ #category : 'running' }
+TOImageScript >> act: action memory: memory [
+	"Do what the plan asks for between two tests. Only the runs that explain a failure have such steps."
+
+	action first = 'snapshot' ifTrue: [ self writeStateTo: action second base: action third asInteger ].
+	action first = 'details' ifTrue: [ self writeDetailsOf: (action allButFirst: 2) to: action second ].
+	action first = 'keep' ifTrue: [ memory add: (self keep: action second named: action third) ].
+	action first = 'restore' ifTrue: [
+			memory do: [ :each | self restore: each ].
+			memory removeAll ]
+]
+
+{ #category : 'state' }
+TOImageScript >> behaviorNamed: aName [
+
+	| class |
+	class := Smalltalk globals at: (aName copyReplaceAll: ' class' with: '') asSymbol ifAbsent: [ nil ].
+	^ (class ~~ nil and: [ aName endsWith: ' class' ])
+		  ifTrue: [ class class ]
+		  ifFalse: [ class ]
+]
+
+{ #category : 'running' }
+TOImageScript >> casesBuiltBy: className [
+	"Answer the tests that the suite of the class holds, by class and selector: several cases of a parametrized test have the same ones."
+
+	| cases |
+	cases := Dictionary new.
+	Smalltalk globals at: className asSymbol ifPresent: [ :class |
+			class buildSuite tests do: [ :each |
+					(cases
+						 at: ('>>' join: {
+									  each class name.
+									  each selector })
+						 ifAbsentPut: [ OrderedCollection new ]) add: each ] ].
+	^ cases
+]
+
+{ #category : 'running' }
+TOImageScript >> casesOf: steps [
+	"Answer the test of each step, and nil for a step that is no test or a test that this image has not. A class builds its suite once, as in a normal run."
+
+	| built |
+	built := Dictionary new.
+	^ steps asArray collect: [ :step |
+			  step first = 'test' ifTrue: [
+					  ((built at: step third ifAbsentPut: [ self casesBuiltBy: step third ])
+						   at: ('>>' join: {
+									    step fourth.
+									    step fifth })
+						   ifAbsent: [ #(  ) ]) at: step sixth asInteger ifAbsent: [ nil ] ] ]
+]
+
+{ #category : 'lines' }
+TOImageScript >> decode: aString [
+
+	^ (((aString copyReplaceAll: '%0D' with: String cr) copyReplaceAll: '%0A' with: String lf) copyReplaceAll: '%09' with: String tab)
+		  copyReplaceAll: '%25'
+		  with: '%'
+]
+
+{ #category : 'state' }
+TOImageScript >> describe: anObject depth: anInteger on: aStream budget: budget [
+	"I send no message to an object that I do not know, because an answer can change it: many accessors compute their value when they are read for the first time."
+
+	| class |
+	class := thisContext objectClass: anObject.
+	budget at: 1 put: budget first - 1.
+	(self isPrintedClass: class)
+		ifTrue: [
+				aStream nextPutAll: ((class includesBehavior: String)
+						 ifTrue: [ (anObject copyFrom: 1 to: (anObject size min: 300)) printString ]
+						 ifFalse: [ anObject printString ]) ]
+		ifFalse: [
+				aStream nextPutAll: class name.
+				((self isOpaqueClass: class) or: [ anInteger = 0 or: [ budget first < 0 ] ]) ifFalse: [
+						aStream nextPut: $(.
+						self
+							describeContentsOf: anObject
+							depth: anInteger - 1
+							on: aStream
+							budget: budget.
+						aStream nextPut: $) ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> describeContentsOf: anObject depth: anInteger on: aStream budget: budget [
+	"The order inside a hashed collection depends on identity hashes, which differ from run to run, so I sort its elements."
+
+	| class items |
+	class := thisContext objectClass: anObject.
+	items := OrderedCollection new.
+	(class includesBehavior: HashedCollection)
+		ifTrue: [
+				(self elementsOfHashed: anObject) do: [ :each |
+						budget first > 0 ifTrue: [
+								items add: (String streamContents: [ :stream |
+											 self
+												 describe: each
+												 depth: anInteger
+												 on: stream
+												 budget: budget ]) ] ].
+				items sort: [ :a :b | a <= b ] ]
+		ifFalse: [
+				class allInstVarNames withIndexDo: [ :name :index |
+						items add: (String streamContents: [ :stream |
+									 stream
+										 nextPutAll: name;
+										 nextPutAll: ': '.
+									 self
+										 describe: (thisContext object: anObject instVarAt: index)
+										 depth: anInteger
+										 on: stream
+										 budget: budget ]) ].
+				1 to: ((thisContext objectSize: anObject) min: 200) do: [ :index |
+						budget first > 0 ifTrue: [
+								items add: (String streamContents: [ :stream |
+											 self
+												 describe: (thisContext object: anObject basicAt: index)
+												 depth: anInteger
+												 on: stream
+												 budget: budget ]) ] ] ].
+	items do: [ :each | aStream nextPutAll: each ] separatedBy: [ aStream nextPutAll: ', ' ]
+]
+
+{ #category : 'state' }
+TOImageScript >> elementsOfHashed: anObject [
+	"The empty places of the table are nil."
+
+	| table |
+	table := self slot: 'array' of: anObject.
+	^ ((1 to: (thisContext objectSize: table)) collect: [ :each | thisContext object: table basicAt: each ]) reject: [ :each |
+		  each == nil ]
+]
+
+{ #category : 'lines' }
+TOImageScript >> encode: aString [
+	"A field holds no tab and no line end, because these end it."
+
+	^ (((aString copyReplaceAll: '%' with: '%25') copyReplaceAll: String tab with: '%09') copyReplaceAll: String lf with: '%0A')
+		  copyReplaceAll: String cr
+		  with: '%0D'
+]
+
+{ #category : 'failures' }
+TOImageScript >> failure: aNumber from: anException in: aTestCase [
+	"Keep where the test was. The source is read later, see writeFailure:on:."
+
+	^ {
+		  aNumber.
+		  anException class name.
+		  (self framesOf: aTestCase in: anException signalerContext).
+		  (self textOf: anException) }
+]
+
+{ #category : 'listing' }
+TOImageScript >> fieldsOf: aWord in: request [
+
+	^ request asArray select: [ :each | each first = aWord ] thenCollect: [ :each | each second ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> framesOf: aTestCase in: aContext [
+	"Answer the contexts in which the test itself was running, the innermost first, one for each method. The methods of TestCase and its superclasses are left out: a failed assertion is known by who sent it."
+
+	| frames context |
+	frames := OrderedCollection new.
+	context := aContext.
+	[ context isNil or: [ context receiver == aTestCase and: [ #( #performTest #runCase ) includes: context selector ] ] ]
+		whileFalse: [
+				(context receiver == aTestCase and: [
+						 (TestCase includesBehavior: context method methodClass) not and: [
+							 frames noneSatisfy: [ :each | each homeMethod == context homeMethod ] ] ]) ifTrue: [ frames add: context copy ].
+				context := context sender ].
+	^ frames
+]
+
+{ #category : 'undoing' }
+TOImageScript >> isKeptAsItIs: aClass [
+
+	^ aClass isImmediateClass or: [
+			  (#( UndefinedObject Process Semaphore Package PackageOrganizer SystemDictionary SystemEnvironment ) includes: aClass name)
+				  or: [
+						  {
+							  Symbol.
+							  Behavior.
+							  CompiledCode.
+							  BlockClosure.
+							  Context } anySatisfy: [ :each | aClass includesBehavior: each ] ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> isOpaqueClass: aClass [
+	"What these hold is the state of the run, and says nothing about the image."
+
+	^ (#( Process Semaphore Mutex Monitor Delay ExternalAddress WeakArray Ephemeron ProcessorScheduler MethodDictionary
+	      Package PackageOrganizer SystemDictionary SystemEnvironment ) includes: aClass name) or: [
+		  (aClass includesBehavior: BlockClosure) or: [ aClass includesBehavior: Context ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> isPrintedClass: aClass [
+
+	^ (#( SmallInteger LargePositiveInteger LargeNegativeInteger SmallFloat64 BoxedFloat64 Character True False UndefinedObject
+	      ByteString WideString ByteSymbol WideSymbol ) includes: aClass name) or: [
+		  (aClass includesBehavior: Behavior) or: [ aClass includesBehavior: CompiledCode ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> keep: aKind named: aName [
+	"Answer what restore: needs to put this part of the image back. I look at nothing else: in particular I do not read the source of a method, because that can be the very thing that hides the failure."
+
+	| graph |
+	graph := IdentityDictionary new.
+	aKind = 'announcement' ifTrue: [ self remember: SystemAnnouncer uniqueInstance depth: 6 in: graph ].
+	(#( 'variable' 'global' ) includes: aKind) ifTrue: [
+		(self valueOf: aKind named: aName) ifNotNil: [ :value | self remember: value depth: 6 in: graph ] ].
+	^ {
+		  aKind.
+		  aName.
+		  (aKind = 'method'
+			   ifTrue: [ self methodNamed: aName ]
+			   ifFalse: [ self valueOf: aKind named: aName ]).
+		  (aKind = 'method' ifTrue: [
+			   (self methodNamed: aName) ifNotNil: [ :method | method methodClass protocolNameOfSelector: method selector ] ]).
+		  graph.
+		  (aKind = 'global' and: [ Smalltalk globals includesKey: aName asSymbol ]) }
+]
+
+{ #category : 'lines' }
+TOImageScript >> linesIn: aPath [
+	"Answer the fields of each line."
+
+	^ aPath asFileReference contents lines
+		  select: [ :each | each isNotEmpty ]
+		  thenCollect: [ :each | (each splitOn: Character tab) collect: [ :field | self decode: field ] ]
+]
+
+{ #category : 'listing' }
+TOImageScript >> listCases: names package: aName on: aStream [
+	"Find the exact names first. A report has the name that a test has after it ran, and some tests change their parameters, or lose their selector. Such a name is matched by the class and the selector, in the order in which the class builds its tests."
+
+	| exact alike found taken take |
+	exact := Dictionary new.
+	alike := Dictionary new.
+	(self placesInPackage: aName) do: [ :each |
+			(exact
+				 at: ('>>' join: {
+							  each second.
+							  each fifth })
+				 ifAbsentPut: [ OrderedCollection new ]) add: each.
+			(alike
+				 at: ('>>' join: {
+							  each second.
+							  each third })
+				 ifAbsentPut: [ OrderedCollection new ]) add: each.
+			(alike at: each second , '>>nil' ifAbsentPut: [ OrderedCollection new ]) add: each ].
+	taken := IdentitySet new.
+	take := [ :places :key |
+		        | place |
+		        place := (places at: key ifAbsent: [ #(  ) ]) detect: [ :each | (taken includes: each) not ] ifNone: [ nil ].
+		        place ifNotNil: [
+				        taken add: place.
+				        (places at: key) remove: place ].
+		        place ].
+	found := names collect: [ :each |
+			         take value: exact value: ('>>' join: {
+						          each first.
+						          each second }) ].
+	names with: found do: [ :name :place |
+			(place ifNil: [
+					 take value: alike value: ('>>' join: {
+								  name first.
+								  (name second copyUpTo: $() }) ])
+				ifNil: [
+						self
+							write: {
+									'missing'.
+									('>>' join: {
+											 name first.
+											 name second }) }
+							on: aStream ]
+				ifNotNil: [ :one | self write: { 'test' } , one on: aStream ] ]
+]
+
+{ #category : 'listing' }
+TOImageScript >> listNamedTests: steps on: aStream [
+
+	self
+		write: {
+				'suite'.
+				steps first second }
+		on: aStream.
+	self
+		listCases: (steps allButFirst collect: [ :each |
+					 {
+						 each second.
+						 each third } ])
+		package: steps first second
+		on: aStream
+]
+
+{ #category : 'listing' }
+TOImageScript >> listPackages: request on: aStream [
+
+	| names present |
+	names := (self fieldsOf: 'package' in: request) , (self packagesMatching: (self fieldsOf: 'pattern' in: request)).
+	present := names select: [ :each | Object packageOrganizer hasPackage: each ].
+	names reject: [ :each | present includes: each ] thenDo: [ :each |
+			self
+				write: {
+						'missing'.
+						each }
+				on: aStream ].
+	(self suitesOfRunner: present seed: (self fieldsOf: 'seed' in: request)) do: [ :each |
+		self listSuite: each key tests: each value on: aStream ]
+]
+
+{ #category : 'listing' }
+TOImageScript >> listSuite: aName tests: tests on: aStream [
+
+	self
+		write: {
+				'suite'.
+				aName } , ((self resourcesOf: tests) collect: [ :each | each name ])
+		on: aStream.
+	self
+		listCases: (tests collect: [ :each |
+					 {
+						 each class name.
+						 each nameForReport } ])
+		package: aName
+		on: aStream
+]
+
+{ #category : 'listing' }
+TOImageScript >> listTests: requestPath to: listPath [
+	"The request names packages, or patterns that choose packages, and then I answer their tests in the order in which the command line of this image runs them. Or it names suites and their tests as a report names them, and then I answer these tests in that order."
+
+	| request stream |
+	request := self linesIn: requestPath.
+	stream := self writeStreamOn: listPath.
+	[
+		self
+			write: {
+					'image'.
+					SystemVersion current asString }
+			on: stream.
+		self
+			write: {
+					'vm'.
+					Smalltalk vm version lines last }
+			on: stream.
+		(request anySatisfy: [ :each | each first = 'suite' ])
+			ifTrue: [ (self suitesIn: request) do: [ :each | self listNamedTests: each on: stream ] ]
+			ifFalse: [ self listPackages: request on: stream ].
+		self write: #( 'done' ) on: stream ]
+		on: Error
+		do: [ :error |
+				self
+					write: {
+							'broken'.
+							(': ' join: {
+									 error class name.
+									 (self textOf: error) }) }
+					on: stream ].
+	stream close
+]
+
+{ #category : 'lines' }
+TOImageScript >> log: fields on: aStream [
+	"Each line reaches the disk at once, so the log of a run that is stopped tells where it was."
+
+	self write: fields on: aStream.
+	aStream flush
+]
+
+{ #category : 'state' }
+TOImageScript >> methodNamed: aName [
+
+	| parts |
+	parts := aName splitOn: '>>#'.
+	^ (self behaviorNamed: parts first) ifNotNil: [ :class | class methodDict at: parts second asSymbol ifAbsent: [ nil ] ]
+]
+
+{ #category : 'running' }
+TOImageScript >> outcomeFor: anException [
+	"Answer nil for an exception that is no result of a test, such as a notification: it goes on to who handles it."
+
+	^ (anException isKindOf: TestSkipped)
+		  ifTrue: [ 'skipped' ]
+		  ifFalse: [
+				  (anException isKindOf: TestFailure)
+					  ifTrue: [ 'failed' ]
+					  ifFalse: [ ((anException isKindOf: Error) or: [ anException isKindOf: Halt ]) ifTrue: [ 'error' ] ] ]
+]
+
+{ #category : 'running' }
+TOImageScript >> outcomeOf: aTestCase number: aNumber failures: failures [
+
+	| outcome |
+	outcome := nil.
+	[
+		aTestCase runCaseManaged.
+		outcome := aTestCase shouldPass
+			           ifTrue: [ 'passed' ]
+			           ifFalse: [ 'unexpected pass' ] ]
+		on: Exception
+		do: [ :exception |
+				outcome := self outcomeFor: exception.
+				(#( 'failed' 'error' ) includes: outcome) ifTrue: [
+						aTestCase shouldPass
+							ifTrue: [ failures add: (self failure: aNumber from: exception in: aTestCase) ]
+							ifFalse: [ outcome := 'expected failure' ] ].
+				outcome ifNil: [ exception pass ] ].
+	^ outcome
+]
+
+{ #category : 'listing' }
+TOImageScript >> packagesMatching: patterns [
+	"The command line puts the names in a set and runs the packages in the order of that set, so I use a set too. A pattern that is the name of a package means this one only."
+
+	| names |
+	names := Set new.
+	patterns do: [ :pattern |
+			((Object packageOrganizer hasPackage: pattern) and: [
+				 (Object packageOrganizer packageNamed: pattern) definedClasses isNotEmpty ])
+				ifTrue: [ names add: pattern ]
+				ifFalse: [
+						| regex |
+						regex := pattern asRegex.
+						Object packageOrganizer packageNames do: [ :each | (regex matches: each) ifTrue: [ names add: each ] ] ] ].
+	^ names asArray
+]
+
+{ #category : 'listing' }
+TOImageScript >> placesInPackage: aName [
+	"Answer what finds each test of the package again: builder class, class, selector, index, label."
+
+	| places |
+	places := OrderedCollection new.
+	(Object packageOrganizer hasPackage: aName) ifTrue: [
+			(Object packageOrganizer packageNamed: aName) definedClasses
+				select: [ :each | each isTestCase and: [ each isAbstract not ] ]
+				thenDo: [ :class |
+						| counts |
+						counts := Bag new.
+						class buildSuite tests do: [ :case |
+								| key |
+								key := '>>' join: {
+										       case class name.
+										       case selector }.
+								counts add: key.
+								places add: {
+										class name.
+										case class name.
+										case selector.
+										(counts occurrencesOf: key).
+										case nameForReport } ] ] ].
+	^ places
+]
+
+{ #category : 'undoing' }
+TOImageScript >> remember: anObject depth: anInteger in: graph [
+	"Keep what the object and those it holds hold now. Classes and methods are left out: they have differences of their own."
+
+	| class |
+	class := thisContext objectClass: anObject.
+	(anInteger = 0 or: [ graph size > 20000 or: [ (self isKeptAsItIs: class) or: [ graph includesKey: anObject ] ] ]) ifFalse: [
+			| fixed indexed |
+			fixed := (1 to: class instSize) collect: [ :index | thisContext object: anObject instVarAt: index ].
+			indexed := (1 to: (thisContext objectSize: anObject)) collect: [ :index | thisContext object: anObject basicAt: index ].
+			graph at: anObject put: {
+					fixed.
+					indexed }.
+			fixed do: [ :each | self remember: each depth: anInteger - 1 in: graph ].
+			class isBits ifFalse: [ indexed do: [ :each | self remember: each depth: anInteger - 1 in: graph ] ] ]
+]
+
+{ #category : 'running' }
+TOImageScript >> resourcesOf: cases [
+
+	| resources |
+	resources := OrderedCollection new.
+	cases do: [ :case |
+		case ifNotNil: [ case resources do: [ :each | (resources includes: each) ifFalse: [ resources add: each ] ] ] ].
+	^ resources asArray
+]
+
+{ #category : 'undoing' }
+TOImageScript >> restore: kept [
+
+	kept first = 'method' ifTrue: [ self restoreMethod: kept ].
+	(kept first = 'class' and: [ kept third isNil ]) ifTrue: [
+		(self behaviorNamed: kept second) ifNotNil: [ :class | class removeFromSystem ] ].
+	kept first = 'variable' ifTrue: [ self restoreVariable: kept ].
+	kept first = 'global' ifTrue: [
+			kept sixth
+				ifTrue: [ Smalltalk globals at: kept second asSymbol put: kept third ]
+				ifFalse: [ Smalltalk globals removeKey: kept second asSymbol ifAbsent: [ nil ] ] ].
+	kept fifth keysAndValuesDo: [ :object :contents | self restoreContents: contents of: object ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> restoreContents: contents of: anObject [
+	"Write only what changed: some objects refuse a write."
+
+	contents first withIndexDo: [ :each :index |
+		(thisContext object: anObject instVarAt: index) == each ifFalse: [ thisContext object: anObject instVarAt: index put: each ] ].
+	contents second withIndexDo: [ :each :index |
+		(thisContext object: anObject basicAt: index) == each ifFalse: [ thisContext object: anObject basicAt: index put: each ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> restoreMethod: kept [
+	"Put the very method back. Compiling its source again would write a new stamp."
+
+	| parts class |
+	parts := kept second splitOn: '>>#'.
+	class := self behaviorNamed: parts first.
+	class ifNotNil: [
+			kept third ifNil: [ class removeSelectorSilently: parts second asSymbol ] ifNotNil: [ :method |
+					class addSelectorSilently: parts second asSymbol withMethod: method.
+					class classify: parts second asSymbol under: kept fourth ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> restoreVariable: kept [
+
+	| parts class |
+	parts := kept second splitOn: '>>'.
+	class := self behaviorNamed: parts first.
+	class ifNotNil: [
+			class isMeta
+				ifTrue: [ thisContext object: class instanceSide instVarAt: (class allInstVarNames indexOf: parts second) put: kept third ]
+				ifFalse: [ (class classVariableNamed: parts second) value: kept third ] ]
+]
+
+{ #category : 'running' }
+TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures [
+
+	| start outcome |
+	self
+		log: {
+				'begin'.
+				aNumber }
+		on: aStream.
+	start := Time millisecondClockValue.
+	outcome := self outcomeOf: aTestCase number: aNumber failures: failures.
+	self
+		log: {
+				'end'.
+				aNumber.
+				outcome.
+				(Time millisecondsSince: start) }
+		on: aStream
+]
+
+{ #category : 'running' }
+TOImageScript >> runPlan: planPath log: logPath [
+
+	| log lines failures memory |
+	lines := self linesIn: planPath.
+	log := self writeStreamOn: logPath.
+	failures := OrderedCollection new.
+	memory := OrderedCollection new.
+	self
+		log: {
+				'image'.
+				SystemVersion current asString }
+		on: log.
+	self
+		log: {
+				'vm'.
+				Smalltalk vm version lines last }
+		on: log.
+	[
+		self treatingDeprecationsAsErrors: (lines anySatisfy: [ :each | each first = 'deprecations as errors' ]) during: [
+				(self suitesIn: lines) do: [ :each |
+						self
+							runSuite: each
+							log: log
+							failures: failures
+							memory: memory ] ].
+		failures do: [ :each | self writeFailure: each on: log ].
+		self log: #( 'done' ) on: log ]
+		on: Error
+		do: [ :error |
+				self
+					log: {
+							'broken'.
+							(': ' join: {
+									 error class name.
+									 (self textOf: error) }) }
+					on: log ].
+	log close
+]
+
+{ #category : 'running' }
+TOImageScript >> runSuite: steps log: aStream failures: failures memory: memory [
+	"I do what the command line of Pharo does for a package: build the tests, make the resources ready, run, reset the resources."
+
+	| cases resources |
+	cases := self casesOf: steps.
+	resources := self resourcesOf: cases.
+	self
+		log: {
+				'suite'.
+				steps first second } , (resources collect: [ :each | each name ])
+		on: aStream.
+	resources do: [ :each | each isAvailable ifFalse: [ each signalInitializationError ] ].
+	[
+		CurrentExecutionEnvironment runTestsBy: [
+				steps with: cases do: [ :step :case |
+						case
+							ifNotNil: [
+									self
+										run: case
+										number: step second
+										log: aStream
+										failures: failures ]
+							ifNil: [
+									step first = 'test' ifTrue: [
+											self
+												log: {
+														'missing'.
+														step second }
+												on: aStream ].
+									step first = 'do' ifTrue: [ self act: step allButFirst memory: memory ] ] ] ] ] ensure: [
+		resources do: [ :each | each reset ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> slot: aName of: anObject [
+
+	^ thisContext object: anObject instVarAt: ((thisContext objectClass: anObject) allInstVarNames indexOf: aName)
+]
+
+{ #category : 'running' }
+TOImageScript >> suitesIn: lines [
+	"Answer the lines that make each suite, the line that names it first."
+
+	| suites |
+	suites := OrderedCollection new.
+	lines do: [ :each |
+			each first = 'suite' ifTrue: [ suites add: OrderedCollection new ].
+			suites ifNotEmpty: [ suites last add: each ] ].
+	^ suites
+]
+
+{ #category : 'listing' }
+TOImageScript >> suitesOfRunner: packageNames seed: seeds [
+	"Ask the runner itself: whether it sorts, whether it shuffles and with what differs from version to version, and what it prints about its seed is not always what it does. A subclass answers the tests in place of running them."
+
+	| runner |
+	runner := HDTestReport newAnonymousSubclass.
+	runner class compile:
+		('runSuite: aSuite ^ aSuite name -> aSuite {1} asArray' format: { ((HDTestReport >> #runAll sendsSelector: #shuffledTests)
+				  ifTrue: [ 'shuffledTests' ]
+				  ifFalse: [ 'tests' ]) }).
+	seeds ifNotEmpty: [ runner shuffleSeed: seeds first asInteger ].
+	^ (runner runPackages: packageNames) reject: [ :each | each isNil ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> textOf: anException [
+	"The text of an exception is computed by the code under test, which can fail again."
+
+	| text |
+	text := [ anException messageText ifNil: [ anException description ] ]
+		        on: Error
+		        do: [ :error | 'its text fails with ' , error class name ].
+	^ text asString truncateWithElipsisTo: 500
+]
+
+{ #category : 'failures' }
+TOImageScript >> textOfFrame: aContext [
+	"Answer the method and the send that was running, on one line."
+
+	^ [
+		  ': ' join: {
+				  aContext homeMethod printString.
+				  (' ' join: (aContext sourceNodeExecuted sourceCode substrings: ' 	
+
+')) } ]
+		  on: Error
+		  do: [ :error |
+				  ' at ' join: {
+						  aContext homeMethod printString.
+						  aContext pc asString } ]
+]
+
+{ #category : 'state' }
+TOImageScript >> textOfSubscriber: anObject [
+
+	| class |
+	class := thisContext objectClass: anObject.
+	^ (class includesBehavior: Behavior)
+		  ifTrue: [ anObject name ]
+		  ifFalse: [ 'an instance of ' , class name ]
+]
+
+{ #category : 'state' }
+TOImageScript >> textOfValue: anObject depth: anInteger [
+	"The text has a limit, so I add the hash of the whole text when it is cut."
+
+	| text budget |
+	budget := Array with: 3000.
+	text := String streamContents: [ :stream |
+			        self
+				        describe: anObject
+				        depth: anInteger
+				        on: stream
+				        budget: budget ].
+	^ text size > 2000
+		  ifTrue: [
+				  '... #' join: {
+						  (text first: 2000).
+						  text hash asString } ]
+		  ifFalse: [ text ]
+]
+
+{ #category : 'running' }
+TOImageScript >> treatingDeprecationsAsErrors: aBoolean during: aBlock [
+	"The command line of Pharo does the same for --deprecations-as-errors, since Pharo 14."
+
+	| reaction rewriting |
+	(aBoolean and: [ Smalltalk globals includesKey: #NeverRewriteDeprecation ])
+		ifFalse: [ aBlock value ]
+		ifTrue: [
+				reaction := Deprecation perform: #reaction.
+				rewriting := Deprecation perform: #rewriting.
+				Deprecation
+					perform: #reaction: with: (Smalltalk globals at: #ErrorAtEndOfCompatibilityPeriodDeprecationReaction);
+					perform: #rewriting: with: (Smalltalk globals at: #NeverRewriteDeprecation).
+				aBlock ensure: [
+						Deprecation
+							perform: #reaction: with: reaction;
+							perform: #rewriting: with: rewriting ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> valueOf: aKind named: aName [
+
+	| parts class |
+	parts := aName splitOn: '>>'.
+	class := aKind = 'variable' ifTrue: [ self behaviorNamed: parts first ].
+	^ aKind = 'global'
+		  ifTrue: [ Smalltalk globals at: aName asSymbol ifAbsent: [ nil ] ]
+		  ifFalse: [
+				  class ifNotNil: [
+						  class isMeta
+							  ifTrue: [ thisContext object: class instanceSide instVarAt: (class allInstVarNames indexOf: parts second) ]
+							  ifFalse: [ (class classVariableNamed: parts second) value ] ] ]
+]
+
+{ #category : 'lines' }
+TOImageScript >> write: fields on: aStream [
+
+	fields do: [ :each | aStream nextPutAll: (self encode: each asString) ] separatedBy: [ aStream nextPut: Character tab ].
+	aStream nextPut: Character lf
+]
+
+{ #category : 'state' }
+TOImageScript >> writeAnnouncementsOn: aStream [
+	"Two subscriptions can be alike, so I count them."
+
+	| counts |
+	counts := Bag new.
+	(SystemAnnouncer uniqueInstance instVarNamed: #registry) subscriptions do: [ :each |
+			| action |
+			action := self slot: 'action' of: each.
+			counts add: ('{1} to {2}{3}' format: {
+						 (self textOfValue: (self slot: 'announcementClass' of: each) depth: 1).
+						 (self textOfSubscriber: each subscriber).
+						 (action isSymbol
+							  ifTrue: [ '>>#' , action ]
+							  ifFalse: [ '' ]) }) ].
+	counts asSet do: [ :each |
+			self
+				write: {
+						'announcement'.
+						each.
+						(counts occurrencesOf: each) }
+				on: aStream ]
+]
+
+{ #category : 'state' }
+TOImageScript >> writeClass: aClass on: aStream [
+	"The methods of a trait user are its own, so I do not write the trait composition apart from its text."
+
+	self
+		write: {
+				'class'.
+				aClass name.
+				(aClass superclass ifNil: [ 'nil' ] ifNotNil: [ :superclass | superclass name ]).
+				aClass classLayout class name.
+				(' ' join: (aClass slots collect: [ :each | each definitionString ])).
+				(aClass isMeta
+					 ifTrue: [ '' ]
+					 ifFalse: [ ' ' join: aClass classVarNames asArray sort ]).
+				aClass traitComposition printString.
+				(aClass isMeta
+					 ifTrue: [ '' ]
+					 ifFalse: [
+							 ' ' join: {
+									 aClass package name.
+									 aClass packageTag name } ]).
+				(aClass isMeta
+					 ifTrue: [ '' ]
+					 ifFalse: [ (aClass comment ifNil: [ '' ]) hash ]) }
+		on: aStream
+]
+
+{ #category : 'state' }
+TOImageScript >> writeDetailsOf: names to: aPath [
+	"The names are those of methods. A method that is not there gives no line."
+
+	| stream |
+	stream := self writeStreamOn: aPath.
+	names do: [ :each |
+			(self methodNamed: each) ifNotNil: [ :method |
+					self
+						write: {
+								'method'.
+								each.
+								(method methodClass protocolNameOfSelector: method selector).
+								method timeStamp.
+								method sourceCode }
+						on: stream ] ].
+	self write: #( 'done' ) on: stream.
+	stream close
+]
+
+{ #category : 'failures' }
+TOImageScript >> writeFailure: aFailure on: aStream [
+
+	self
+		log: {
+				'failure'.
+				aFailure first.
+				aFailure second.
+				(' < ' join: (aFailure third collect: [ :each | self textOfFrame: each ])).
+				aFailure fourth }
+		on: aStream
+]
+
+{ #category : 'state' }
+TOImageScript >> writeGlobalsOn: aStream [
+
+	Smalltalk globals associations do: [ :each |
+			((thisContext objectClass: each value) includesBehavior: Behavior) ifFalse: [
+					self
+						write: {
+								'global'.
+								each key.
+								(self textOfValue: each value depth: 3) }
+						on: aStream ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> writeMethodsOf: aClass base: aPosition on: aStream [
+	"The time stamp of a method is in the file of its source, and it takes long to read them all. A method that was compiled since the image started has its source after the base, the size that the changes file had: only its stamp and source are read. The position of the others is enough to compare them."
+
+	aClass methodDict keysAndValuesDo: [ :selector :method |
+			| pointer |
+			pointer := method sourcePointer.
+			self
+				write: {
+						'method'.
+						('>>#' join: {
+								 aClass name.
+								 selector }).
+						(aClass protocolNameOfSelector: selector) } , ((pointer = 0 or: [
+						  (SourceFiles fileIndexFromSourcePointer: pointer) = 2 and: [
+							  (SourceFiles filePositionFromSourcePointer: pointer) >= aPosition ] ])
+						 ifTrue: [
+								 {
+									 method timeStamp.
+									 method sourceCode hash } ]
+						 ifFalse: [
+								 {
+									 ''.
+									 pointer } ])
+				on: aStream ]
+]
+
+{ #category : 'state' }
+TOImageScript >> writePackagesOn: aStream [
+
+	Object packageOrganizer packages do: [ :each |
+			self
+				write: {
+						'package'.
+						each name.
+						(' ' join: (each tags collect: [ :tag | tag name ] as: Array) sort) }
+				on: aStream ]
+]
+
+{ #category : 'state' }
+TOImageScript >> writeStateTo: aPath base: aPosition [
+
+	| stream |
+	stream := self writeStreamOn: aPath.
+	Smalltalk globals allBehaviorsDo: [ :each |
+			self writeClass: each on: stream.
+			self writeMethodsOf: each base: aPosition on: stream.
+			self writeVariablesOf: each on: stream ].
+	self writeGlobalsOn: stream.
+	self writePackagesOn: stream.
+	self writeAnnouncementsOn: stream.
+	self write: #( 'done' ) on: stream.
+	stream close
+]
+
+{ #category : 'lines' }
+TOImageScript >> writeStreamOn: aPath [
+
+	aPath asFileReference ensureDelete.
+	^ aPath asFileReference writeStream
+]
+
+{ #category : 'state' }
+TOImageScript >> writeVariable: aName value: anObject on: aStream [
+
+	self
+		write: {
+				'variable'.
+				aName.
+				(self textOfValue: anObject depth: 4) }
+		on: aStream
+]
+
+{ #category : 'state' }
+TOImageScript >> writeVariablesOf: aClass on: aStream [
+	"The variables that every class has, such as its method dictionary, are described elsewhere."
+
+	aClass isMeta
+		ifTrue: [
+				aClass allInstVarNames withIndexDo: [ :name :index |
+						index > Class instSize ifTrue: [
+								self
+									writeVariable: ('>>' join: {
+												 aClass name.
+												 name })
+									value: (thisContext object: aClass instanceSide instVarAt: index)
+									on: aStream ] ] ]
+		ifFalse: [
+				aClass classVariables do: [ :each |
+						self
+							writeVariable: ('>>' join: {
+										 aClass name.
+										 each name })
+							value: each value
+							on: aStream ] ]
+]
