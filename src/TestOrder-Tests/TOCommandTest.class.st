@@ -1,0 +1,202 @@
+"
+I test the command line in the image that runs me: I give the arguments to Clap, and read what the command prints, its exit status and its files.
+"
+Class {
+	#name : 'TOCommandTest',
+	#superclass : 'TestCase',
+	#instVars : [
+		'folder',
+		'context'
+	],
+	#category : 'TestOrder-Tests-Images',
+	#package : 'TestOrder-Tests',
+	#tag : 'Images'
+}
+
+{ #category : 'accessing' }
+TOCommandTest class >> resources [
+
+	^ { TOPlantedImage }
+]
+
+{ #category : 'accessing' }
+TOCommandTest >> defaultTimeLimit [
+
+	^ 30 minutes
+]
+
+{ #category : 'private' }
+TOCommandTest >> imageOption [
+
+	^ {
+		  '--image'.
+		  TOPlantedImage current imageFile fullName }
+]
+
+{ #category : 'private' }
+TOCommandTest >> pathOf: aName [
+
+	^ (folder / aName) fullName
+]
+
+{ #category : 'private' }
+TOCommandTest >> printed [
+
+	^ context stdio stdout contents utf8Decoded
+]
+
+{ #category : 'running' }
+TOCommandTest >> setUp [
+
+	super setUp.
+	folder := FileLocator temp asFileReference / ('testorder-command-' , (UUID new asString first: 8)).
+	folder ensureCreateDirectory
+]
+
+{ #category : 'private' }
+TOCommandTest >> statusOf: arguments [
+	"Answer the exit status."
+
+	context := (ClapContext specification: TOCommand commandSpecification)
+		           arguments: #( 'testorder' ) , arguments;
+		           yourself.
+	context execute.
+	^ context exitStatus
+]
+
+{ #category : 'running' }
+TOCommandTest >> tearDown [
+
+	folder ensureDeleteAll.
+	super tearDown
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testFind [
+
+	| report |
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testAddsNumbers' 'TOPlantedOneCulpritTest>>#testLeavesMark'
+		   'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run').
+					 '--victim'.
+					 'TOPlantedOneCulpritTest>>testNeedsNoMark'.
+					 '--workers'.
+					 '4'.
+					 '--repeat'.
+					 '2'.
+					 '--report'.
+					 (self pathOf: 'report.md').
+					 '--snippet'.
+					 (self pathOf: 'snippet.st') } , self imageOption)
+		equals: 0.
+	report := (folder / 'report.md') contents lines.
+	self assert: report first equals: '# `TOPlantedOneCulpritTest>>#testNeedsNoMark` fails after other tests'.
+	self assertCollection: report includesAll: #( 'The victim fails when `TOPlantedOneCulpritTest>>#testLeavesMark` runs before it.'
+		   'This decides. When only this is undone, right before the victim, the victim passed 2 of 2 times:'
+		   '- The variable TOPlantedOneCulpritTest>>Mark: the value "nil" became "''left by a test''"' ).
+	self assert: ((folder / 'snippet.st') contents includesSubstring: 'testLeavesMark')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testFindNothing [
+	"The status tells a script that no list was found."
+
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testAddsNumbers' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run').
+					 '--victim'.
+					 'TOPlantedOneCulpritTest>>#testNeedsNoMark' } , self imageOption)
+		equals: 1.
+	self assert: (self printed includesSubstring: 'did not fail again')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testFindWithoutVictim [
+
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testAddsNumbers' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run') } , self imageOption)
+		equals: 1.
+	self assert: (self printed includesSubstring: 'The run has 0 failures')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testHelp [
+
+	self assert: (self statusOf: #(  )) equals: 0.
+	#( 'record' 'import' 'find' ) do: [ :each | self assert: (self printed includesSubstring: each) ].
+	self assert: (self statusOf: #( 'find' '--help' )) equals: 0.
+	self assert: (self printed includesSubstring: '--victim')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testImport [
+
+	folder / 'console.txt' writeStreamDo: [ :stream |
+			stream << '[unix] Beginning to run tests of TestOrder-Planted-Elsewhere with random seed 5'.
+			stream lf ].
+	self
+		assert: (self statusOf: {
+					 'import'.
+					 '--console'.
+					 (self pathOf: 'console.txt').
+					 '--run'.
+					 (self pathOf: 'build.run') } , self imageOption)
+		equals: 0.
+	self assert: (TORun readFrom: folder / 'build.run') order suites first seed equals: 5
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testMissingFile [
+
+	self assert: (self statusOf: #( 'find' '--run' 'no-such.run' )) equals: 1.
+	self assert: (self printed includesSubstring: 'There is no file ').
+	self assert: (self printed includesSubstring: 'no-such.run')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testMissingOption [
+
+	self assert: (self statusOf: #( 'record' '--packages' 'Kernel-Tests' )) equals: 1.
+	self assert: (self printed includesSubstring: 'The option --image is missing')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testOptionThatNeedsANumber [
+
+	self assert: (self statusOf: #( 'record' '--limit' 'soon' ) , self imageOption) equals: 1.
+	self assert: (self printed includesSubstring: 'The option --limit needs a number, not soon')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testRecord [
+
+	| run |
+	self
+		assert: (self statusOf: {
+					 'record'.
+					 '--packages'.
+					 'TestOrder-Planted-Elsewhere, No-Such-Tests'.
+					 '--run'.
+					 (self pathOf: 'all.run') } , self imageOption)
+		equals: 0.
+	run := TORun readFrom: folder / 'all.run'.
+	self assert: run order size equals: 3.
+	self assert: (self printed includesSubstring: '3 tests in 1 suites')
+]
+
+{ #category : 'private' }
+TOCommandTest >> writeRunOf: names [
+
+	(TORun order: (TOOrder suites: { (TOPlantedImage current suite: 'Planted' of: names) })) writeTo: folder / 'planted.run'
+]

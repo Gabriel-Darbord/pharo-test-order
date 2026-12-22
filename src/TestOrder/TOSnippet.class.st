@@ -1,0 +1,151 @@
+"
+I write a piece of code that runs the tests of an order, one after the other, in an image that does not have TestOrder.
+
+	(TOSnippet order: anInvestigation finalOrder) source
+
+The earlier tests may fail, as in a normal run. The last test is not protected: when it fails, its failure opens a debugger, or ends the command line with an error. When it passes, the code answers `'passed'`.
+
+The code runs the tests as the command line of Pharo does: all the tests of a suite share their resources, and the resources are reset after the suite. It does not use `TestSuite>>run`, which shuffles the tests.
+"
+Class {
+	#name : 'TOSnippet',
+	#superclass : 'Object',
+	#instVars : [
+		'order',
+		'deprecationsAsErrors'
+	],
+	#category : 'TestOrder-Use',
+	#package : 'TestOrder',
+	#tag : 'Use'
+}
+
+{ #category : 'instance creation' }
+TOSnippet class >> order: anOrder [
+
+	^ self new
+		  order: anOrder;
+		  yourself
+]
+
+{ #category : 'writing' }
+TOSnippet >> comment [
+
+	^ '"{1} fails after the tests before it in this list, and passes alone.
+Run this once, in a fresh copy of the image. The last test is not protected: its failure is the one to look at."' format:
+		  { (self quoted: order victim name) }
+]
+
+{ #category : 'accessing' }
+TOSnippet >> deprecationsAsErrors: aBoolean [
+
+	deprecationsAsErrors := aBoolean
+]
+
+{ #category : 'writing' }
+TOSnippet >> deprecationsCode [
+	"Pharo 13 does not have these classes, and its command line does not treat deprecations as errors."
+
+	^ '"The run treated deprecations as errors."
+Smalltalk globals at: #NeverRewriteDeprecation ifPresent: [ :never |
+	Deprecation reaction: (Smalltalk globals at: #ErrorAtEndOfCompatibilityPeriodDeprecationReaction); rewriting: never ].'
+]
+
+{ #category : 'initialization' }
+TOSnippet >> initialize [
+
+	super initialize.
+	deprecationsAsErrors := false
+]
+
+{ #category : 'accessing' }
+TOSnippet >> order: anOrder [
+
+	order := anOrder
+]
+
+{ #category : 'private' }
+TOSnippet >> quoted: aString [
+	"The text goes in a comment."
+
+	^ aString copyReplaceAll: '"' with: '""'
+]
+
+{ #category : 'writing' }
+TOSnippet >> runningCode [
+
+	^ ') in: [ :suites |
+	suites do: [ :suite |
+		| cases |
+		cases := suite collect: [ :row |
+			((Smalltalk globals at: row first asSymbol) buildSuite tests select: [ :each |
+				each class name = row second and: [ each selector = row third asSymbol ] ]) at: row fourth ].
+		[ CurrentExecutionEnvironment runTestsBy: [
+			cases do: [ :each |
+				(suite == suites last and: [ each == cases last ])
+					ifTrue: [ each runCaseManaged ]
+					ifFalse: [ [ each runCaseManaged ] on: Error, TestFailure, Halt do: [ :failure | failure return ] ] ] ] ]
+			ensure: [ (cases flatCollect: [ :each | each resources asArray ]) asSet do: [ :each | each reset ] ] ] ].
+''passed''
+'
+]
+
+{ #category : 'accessing' }
+TOSnippet >> source [
+
+	^ String streamContents: [ :stream | self writeOn: stream ]
+]
+
+{ #category : 'accessing' }
+TOSnippet >> victim [
+
+	^ order victim
+]
+
+{ #category : 'writing' }
+TOSnippet >> writeOn: aStream [
+
+	aStream
+		<< self comment withUnixLineEndings;
+		lf.
+	deprecationsAsErrors ifTrue: [
+			aStream
+				<< self deprecationsCode withUnixLineEndings;
+				lf ].
+	aStream
+		<<
+			'"Each row: the class that builds the test, the class of the test, its selector, and its place among those with this selector."';
+		lf;
+		<< '#(';
+		lf.
+	order suites do: [ :each | self writeSuite: each on: aStream ].
+	aStream << self runningCode withUnixLineEndings
+]
+
+{ #category : 'writing' }
+TOSnippet >> writeSuite: aSuite on: aStream [
+
+	aStream
+		tab;
+		<< '#( "';
+		<< (self quoted: aSuite name);
+		<< '"';
+		lf.
+	aSuite tests do: [ :each |
+			aStream
+				tab;
+				tab;
+				<< '#( ';
+				print: each builderName;
+				space;
+				print: each className;
+				space;
+				print: each selector asString;
+				space;
+				print: each index;
+				<< ' )';
+				lf ].
+	aStream
+		tab;
+		<< ')';
+		lf
+]
