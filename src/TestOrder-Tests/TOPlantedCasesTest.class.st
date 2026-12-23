@@ -78,23 +78,25 @@ TOPlantedCasesTest >> replayer [
 
 { #category : 'tests' }
 TOPlantedCasesTest >> testChangeFarInsideAValue [
-	"A change that a short text of the value does not show: far down, in a large collection, at the end of a long text, or two parts that change places."
+	"A change that a short text of the value does not show: far down, in a large collection, at the end of a long text, two parts that change places, or a symbol that becomes a string."
 
 	#( 'Chain' 'testChangesTheChain' 'testChainIsAsItWas' 'Table' 'testChangesTheTable' 'testTableIsAsItWas' 'List' 'testChangesTheList'
 	   'testListIsAsItWas' 'Letters' 'testChangesTheLetters' 'testLettersAreAsTheyWere' 'Drawers' 'testExchangesTwoDrawers'
-	   'testDrawersAreInTheirPlaces' ) groupsOf: 3 atATimeDo: [ :variable :culprit :victim |
-			self
-				investigate: { ('Planted' -> {
-						 'TOPlantedOneCulpritTest>>#testAddsNumbers'.
-						 ('TOPlantedDeepTest>>#' , culprit).
-						 ('TOPlantedDeepTest>>#' , victim) }) }
-				checking: [ :investigation |
-						self assert: investigation finds: { ('TOPlantedDeepTest>>#' , culprit) }.
-						self
-							assert: investigation
-							explains:
-							{ ('The variable TOPlantedDeepTest>>{1}: something in its value changed, too far inside to show it here' format:
-								 { variable }) } ] ]
+	   'testDrawersAreInTheirPlaces' 'Modes' 'testChangesAMode' 'testModesAreSymbols' )
+		groupsOf: 3
+		atATimeDo: [ :variable :culprit :victim |
+				self
+					investigate: { ('Planted' -> {
+							 'TOPlantedOneCulpritTest>>#testAddsNumbers'.
+							 ('TOPlantedDeepTest>>#' , culprit).
+							 ('TOPlantedDeepTest>>#' , victim) }) }
+					checking: [ :investigation |
+							self assert: investigation finds: { ('TOPlantedDeepTest>>#' , culprit) }.
+							self
+								assert: investigation
+								explains:
+								{ ('The variable TOPlantedDeepTest>>{1}: something in its value changed, too far inside to show it here' format:
+									 { variable }) } ] ]
 ]
 
 { #category : 'tests' }
@@ -114,6 +116,20 @@ TOPlantedCasesTest >> testCulpritInAnotherPackage [
 				self
 					assert: (investigation explanations first deciding collect: [ :each | each name ] as: Array)
 					equals: #( 'TOPlantedGreeter>>#greeting' ) ]
+]
+
+{ #category : 'tests' }
+TOPlantedCasesTest >> testCulpritThatLeavesAString [
+	"The string has the letters of the symbol that was there."
+
+	self
+		investigate: { ('Planted'
+			 ->
+				 #( 'TOPlantedOneCulpritTest>>#testAddsNumbers' 'TOPlantedSymbolTest>>#testLeavesAString'
+				    'TOPlantedOneCulpritTest>>#testJoinsStrings' 'TOPlantedSymbolTest>>#testModeIsASymbol' )) }
+		checking: [ :investigation |
+				self assert: investigation finds: #( 'TOPlantedSymbolTest>>#testLeavesAString' ).
+				self assert: investigation explains: #( 'The variable TOPlantedSymbolTest>>Mode: the value "#''fast''" became "''fast''"' ) ]
 ]
 
 { #category : 'tests' }

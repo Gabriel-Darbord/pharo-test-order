@@ -21,8 +21,8 @@ parameters that have the same name, a culprit that is skipped, two instances of 
 test, one instance that runs twice, a culprit in another package, a subscription that stays, two subscriptions of which one
 decides, a victim that fails alone at one statement and after a culprit at another
 one with the same text, a victim that fails at random, a victim that fails alone,
-a run that hangs, a change far inside a value, a resource that cleans what the
-culprit leaves, but too early, a victim that fails in a process that it starts,
+a run that hangs, a change far inside a value, a string in the place of a symbol,
+a resource that cleans what the culprit leaves, but too early, a victim that fails in a process that it starts,
 and a victim that should fail and passes. Four more classes are for the tests of
 the recorder and of the command: parameters that hold one object twice or two
 alike objects, parameters in a registry that they hold, a test that compiles the

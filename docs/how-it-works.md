@@ -141,15 +141,20 @@ For a variable and for a global, the state has two things: the value as a text,
 down to some depth, and one number for all that the value holds. So TestOrder
 also sees a change that is far inside a value, such as an element of a large
 collection. It cannot show this change, and then the report says only that
-something in the value changed. The number of an object counts the numbers of all
-that it holds, and their order when it has one. So TestOrder also sees that two
-elements changed places. The number has limits too:
+something in the value changed. The number of an object counts its class and the
+numbers of all that it holds, and their order when it has one. So TestOrder also
+sees that two elements changed places, or that a symbol became a string with the
+same letters. The number has limits too:
 
 - It counts the objects that are nearest to the variable first, and stops before
   the step that would make more than 50000 objects. A change further away is not
   seen.
-- Two objects that hold the same have the same number. When only these change
-  places, nothing is seen.
+- Two objects of one class that hold the same have the same number. When only
+  these change places, or when a copy comes in the place of the original, nothing
+  is seen.
+- A class and a method count by their names. Nothing is seen when a variable holds
+  another method with the same name. A changed method of a class is seen apart from
+  the variables.
 - Objects at the same distance from the variable can hold each other. The number
   follows at most seven such steps, one after the other.
 - It does not look inside a process, a semaphore, a block, a weak array, a

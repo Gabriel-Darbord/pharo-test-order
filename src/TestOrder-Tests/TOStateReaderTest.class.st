@@ -204,6 +204,39 @@ TOStateReaderTest >> testRestoreContents [
 ]
 
 { #category : 'tests' }
+TOStateReaderTest >> testValuesWithTheSameText [
+	"A symbol and a string have the same letters, and a string has the letters of a number, of a class or of true. Each pair is compared alone, far inside a list and in a dictionary."
+
+	| script |
+	script := TOImageScript new.
+	{
+		(#fast -> 'fast').
+		('fast' asWideString -> 'fast').
+		(true -> 'true').
+		(1.5 -> '1.5').
+		(2 ** 70 -> (2 ** 70) printString).
+		(Object -> #Object).
+		(Object -> Object new).
+		(Object >> #yourself -> 'Object>>#yourself').
+		(Semaphore -> Semaphore new) } do: [ :pair |
+			| one two |
+			one := pair key.
+			two := pair value.
+			#( 0 3 ) do: [ :depth | self deny: (script textOfValue: one depth: depth) equals: (script textOfValue: two depth: depth) ].
+			self deny: (script numberOfContents: one) equals: (script numberOfContents: two).
+			self
+				deny: (script numberOfContents: ((Array new: 300)
+							  at: 250 put: one;
+							  yourself))
+				equals: (script numberOfContents: ((Array new: 300)
+							  at: 250 put: two;
+							  yourself)).
+			self
+				deny: (script numberOfContents: { (1 -> one) } asDictionary)
+				equals: (script numberOfContents: { (1 -> two) } asDictionary) ]
+]
+
+{ #category : 'tests' }
 TOStateReaderTest >> testWhatBelongsToANewClassIsOneDifference [
 
 	self

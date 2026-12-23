@@ -134,26 +134,26 @@ TOImageScript >> decode: aString [
 
 { #category : 'state' }
 TOImageScript >> describe: anObject depth: anInteger on: aStream budget: budget [
-	"I send no message to an object that I do not know, because an answer can change it: many accessors compute their value when they are read for the first time."
+	"I send no message to an object that I do not know, because an answer can change it: many accessors compute their value when they are read for the first time. The dots tell an object that I do not look into from its class, which I write as its name."
 
 	| class |
 	class := thisContext objectClass: anObject.
 	budget at: 1 put: budget first - 1.
 	(self isPrintedClass: class)
-		ifTrue: [
-				aStream nextPutAll: ((class includesBehavior: String)
-						 ifTrue: [ (anObject copyFrom: 1 to: (anObject size min: 300)) printString ]
-						 ifFalse: [ anObject printString ]) ]
+		ifTrue: [ aStream nextPutAll: (self textOfPrinted: anObject) ]
 		ifFalse: [
-				aStream nextPutAll: class name.
-				((self isOpaqueClass: class) or: [ anInteger = 0 or: [ budget first < 0 ] ]) ifFalse: [
-						aStream nextPut: $(.
-						self
-							describeContentsOf: anObject
-							depth: anInteger - 1
-							on: aStream
-							budget: budget.
-						aStream nextPut: $) ] ]
+				aStream
+					nextPutAll: class name;
+					nextPut: $(.
+				((self isOpaqueClass: class) or: [ anInteger = 0 or: [ budget first < 0 ] ])
+					ifTrue: [ aStream nextPutAll: '...' ]
+					ifFalse: [
+							self
+								describeContentsOf: anObject
+								depth: anInteger - 1
+								on: aStream
+								budget: budget ].
+				aStream nextPut: $) ]
 ]
 
 { #category : 'state' }
@@ -589,7 +589,7 @@ TOImageScript >> mixed: aNumber [
 
 { #category : 'state' }
 TOImageScript >> numberOf: anObject knowing: numbers kinds: kinds [
-	"The number changes when the object holds something else, or in another order. The order in a hashed collection does not count. A part without a number counts by its class."
+	"The number changes when the object holds something with another class or other contents, or in another order. It does not change when the object holds a copy in the place of the original. The order in a hashed collection does not count. A part without a number counts by its class."
 
 	| kind number |
 	kind := self kindOf: (thisContext objectClass: anObject) in: kinds.
@@ -631,7 +631,7 @@ TOImageScript >> numberOfContents: anObject [
 
 { #category : 'state' }
 TOImageScript >> numberOfLeaf: anObject kinds: kinds [
-	"Many of them are nil or small numbers, so these come first."
+	"Many of them are nil or small numbers, so these come first. The class of the others counts too: a string can have the same text as a symbol, as a number or as the name of a class."
 
 	| kind |
 	kind := self kindOf: (thisContext objectClass: anObject) in: kinds.
@@ -644,9 +644,9 @@ TOImageScript >> numberOfLeaf: anObject kinds: kinds [
 							  (thisContext objectClass: anObject) == SmallInteger
 								  ifTrue: [ (anObject bitAnd: 16r3FFFFFFF) + ((anObject >> 30 bitAnd: 16r3FFFFFFF) * 1664525) bitAnd: 16r3FFFFFFF ]
 								  ifFalse: [
-										  self numberOfText: ((anObject isKindOf: String)
-												   ifTrue: [ anObject ]
-												   ifFalse: [ anObject printString ]) ] ] ]
+										  kind second * 1664525 + (self numberOfText: ((anObject isKindOf: String)
+												    ifTrue: [ anObject ]
+												    ifFalse: [ anObject printString ])) bitAnd: 16r3FFFFFFF ] ] ]
 ]
 
 { #category : 'state' }
@@ -1132,6 +1132,23 @@ TOImageScript >> textOfPlace: aPlace [
 							   ifFalse: [ (self blocksOf: method) at: numbers third ])
 					  in: method
 					  pc: numbers fourth ]
+]
+
+{ #category : 'state' }
+TOImageScript >> textOfPrinted: anObject [
+	"A symbol and a string can have the same letters, and so can a string of small characters and one that has room for wide ones. So I write which one it is."
+
+	| class |
+	class := thisContext objectClass: anObject.
+	^ (class includesBehavior: String)
+		  ifTrue: [
+				  ((class includesBehavior: Symbol)
+					   ifTrue: [ '#' ]
+					   ifFalse: [
+							   class name = #WideString
+								   ifTrue: [ 'WideString ' ]
+								   ifFalse: [ '' ] ]) , (anObject copyFrom: 1 to: (anObject size min: 300)) printString ]
+		  ifFalse: [ anObject printString ]
 ]
 
 { #category : 'state' }

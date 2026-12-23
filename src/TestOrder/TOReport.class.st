@@ -210,7 +210,7 @@ TOReport >> writeExplanation: anExplanation [
 				anExplanation deciding do: [ :each | self item: each description ] ]
 		ifFalse: [
 				self line:
-					'None of them could be shown to decide: the victim does not pass when all those that can be undone are undone. The reason can be a change that cannot be undone alone, an object that no variable holds, a file, or something that TestOrder does not read: a very large value beyond its first 50000 objects, and what is inside a process, a block or a weak collection.' ].
+					'None of them could be shown to decide: the victim does not pass when all those that can be undone are undone. The reason can be a change that cannot be undone alone, an object that no variable holds, a file, or something that TestOrder does not see: a very large value beyond its first 50000 objects, what is inside a process, a block or a weak collection, and an object in the place of another one that holds the same.' ].
 	others := anExplanation differences copyWithoutAll: anExplanation deciding.
 	others ifEmpty: [ ^ self ].
 	stream lf.
