@@ -1,0 +1,16 @@
+SmalltalkCISpec {
+  #loading : [
+    SCIMetacelloLoadSpec {
+      #baseline : 'TestOrder',
+      #directory : 'src',
+      #load : [ 'Core', 'Tests' ]
+    }
+  ],
+  #testing : {
+    #packages : [ 'TestOrder-Tests' ],
+    #coverage : {
+      #packages : [ 'TestOrder' ],
+      #format : #lcov
+    }
+  }
+}
