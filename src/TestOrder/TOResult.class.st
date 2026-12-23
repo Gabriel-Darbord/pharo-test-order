@@ -84,6 +84,12 @@ TOResult >> isSameFailureAs: aResult [
 				  (self is: exceptionName sameAs: aResult exceptionName) and: [ self is: assertion sameAs: aResult assertion ] ] ]
 ]
 
+{ #category : 'testing' }
+TOResult >> isUnexpectedPass [
+
+	^ outcome = 'unexpected pass'
+]
+
 { #category : 'accessing' }
 TOResult >> messageText [
 

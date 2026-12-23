@@ -59,6 +59,41 @@ TOJUnitReaderTest >> testFolderWithoutReports [
 ]
 
 { #category : 'tests' }
+TOJUnitReaderTest >> testReportWithoutItsTime [
+	"The time gives the order of the packages when there is no console."
+
+	| reader |
+	reader := TOJUnitReader new.
+	#( 'A' 'B' ) do: [ :each | reader readReport: ('<testsuite name="{1}"></testsuite>' format: { each }) readStream ].
+	self assert: (reader hasReportOf: 'A').
+	self
+		should: [ reader suiteNames ]
+		raise: TOError
+		whoseDescriptionIncludes: 'at what time it began'
+		description: 'No time'
+]
+
+{ #category : 'tests' }
+TOJUnitReaderTest >> testReportsThatCannotBeRead [
+
+	| folder file |
+	folder := FileSystem memory / 'reports'.
+	folder ensureCreateDirectory.
+	file := folder / 'cut.xml'.
+	#( 'hello' 'it has no testsuite' '<testsuite tests="1">' 'no attribute name' '<testsuite name="A"><testcase name="testOne"'
+	   'inside an element' '<testsuite name=A>' 'the attribute name has no quotes' '<testcase name="testOne" classname="A">'
+	   'outside of a testsuite' '<testsuite name="A"><failure type="X">' 'outside of a testcase' '<testsuite name="A"><testcase name="testOne" classname="A">'
+	   'before the end of its testsuite' ) pairsDo: [ :text :reason |
+			file ensureDelete.
+			file writeStreamDo: [ :stream | stream << text ].
+			self
+				should: [ TOJUnitReader readFrom: folder ]
+				raise: TOError
+				whoseDescriptionIncludes: reason
+				description: text ]
+]
+
+{ #category : 'tests' }
 TOJUnitReaderTest >> testResults [
 
 	| reader results |

@@ -21,6 +21,16 @@ TOComparisonTest >> is: anObject sameAs: anotherObject [
 	^ TOComparison new is: anObject sameAs: anotherObject
 ]
 
+{ #category : 'private' }
+TOComparisonTest >> itemIn: aCollection [
+	"The collection holds the item, and the item holds the collection."
+
+	| item |
+	item := Array with: aCollection with: Object new.
+	aCollection add: item.
+	^ item
+]
+
 { #category : 'tests' }
 TOComparisonTest >> testBlocks [
 	"The same place in the code, with the same value or with another one."
@@ -68,6 +78,47 @@ TOComparisonTest >> testObjectOnBothSides [
 			 sameAs: {
 					 Object new.
 					 outer })
+]
+
+{ #category : 'tests' }
+TOComparisonTest >> testObjectThatIsNotInTheRegistry [
+	"The registry is on both sides, and holds only one of the two items."
+
+	| registry one other third |
+	registry := OrderedCollection new.
+	one := self itemIn: registry.
+	third := self itemIn: registry.
+	other := Array with: registry with: Object new.
+	self deny: (TOComparison new is: one sameAs: other builtAgainAs: third).
+	self deny: (TOComparison new is: other sameAs: one builtAgainAs: third)
+]
+
+{ #category : 'tests' }
+TOComparisonTest >> testObjectsInOneRegistry [
+	"A class makes a new item for each suite, and a registry on both sides holds all of them."
+
+	| registry one other third comparison |
+	registry := OrderedCollection new.
+	one := self itemIn: registry.
+	other := self itemIn: registry.
+	third := self itemIn: registry.
+	comparison := TOComparison new.
+	self deny: (comparison is: one sameAs: other).
+	self assert: (comparison is: one sameAs: other builtAgainAs: third).
+	self deny: (comparison is: third sameAs: other builtAgainAs: one).
+	self deny: (comparison is: one sameAs: third builtAgainAs: other)
+]
+
+{ #category : 'tests' }
+TOComparisonTest >> testObjectsInOneRegistryThatStay [
+	"The class gives the same item to each suite. So the other item is another one, although the two are alike."
+
+	| registry one other |
+	registry := OrderedCollection new.
+	one := self itemIn: registry.
+	other := self itemIn: registry.
+	self deny: (TOComparison new is: { one } sameAs: { other } builtAgainAs: { one }).
+	self assert: (TOComparison new is: { one } sameAs: { one } builtAgainAs: { one })
 ]
 
 { #category : 'tests' }

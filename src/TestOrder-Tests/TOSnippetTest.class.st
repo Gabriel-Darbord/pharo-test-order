@@ -28,6 +28,28 @@ TOSnippetTest >> testLastTestIsNotProtected [
 ]
 
 { #category : 'tests' }
+TOSnippetTest >> testLastTestThatShouldFail [
+	"The class expects this test to fail, so the snippet fails when it passes, and only then."
+
+	| order |
+	order := self orderOf: { ('One' -> #( 'TOPlantedExpectedFailureTest>>#testNeedsAMark' )) }.
+	self
+		assert: (Smalltalk compiler evaluate: ((TOSnippet order: order)
+					  expectsPass: true;
+					  source))
+		equals: 'passed'.
+	order := self orderOf: { ('One' -> #( 'TOPlantedAloneTest>>#testAddsNumbers' )) }.
+	self
+		should: [
+				Smalltalk compiler evaluate: ((TOSnippet order: order)
+						 expectsPass: true;
+						 source) ]
+		raise: TestFailure
+		whoseDescriptionIncludes: 'Unexpected pass'
+		description: 'It passed'
+]
+
+{ #category : 'tests' }
 TOSnippetTest >> testListThatPasses [
 	"A test before the last one may fail."
 

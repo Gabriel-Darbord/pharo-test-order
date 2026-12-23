@@ -31,6 +31,12 @@ objects are one and the same: a test that holds one object twice is not the test
 that holds two objects with the same contents. When no test of the class
 holds the same, it signals an error that names the test, and runs nothing.
 
+The class can keep its parameters in a registry, and the parameters can hold this
+registry. It then holds the parameters of your suite and those of the suite that
+TestOrder builds to compare. TestOrder accepts two of them as the same parameter
+only when the class makes a new one for each suite. To know this, it builds the
+suite of the class once more.
+
 A suite can hold two instances of one test, or one instance twice. This is not
 the same, because a test can keep something in its instance. The run says which of
 the two it was, and each replay does the same.
@@ -85,6 +91,10 @@ recorder missing
   the first one. So the tests have their results in the last place only.
 - Without the console, `runFromReports:` orders the packages by the time of day
   in the reports. This is wrong for a run that goes past midnight.
+
+A report that was cut, or a file that is no report, is an error that names the
+file. Take the file away to go on without it: the image then gives the order of
+the tests of this package, as above.
 
 `missing` answers the packages and the tests that the image does not have. This
 happens when the build had other code than the image. They are left out of the
@@ -143,6 +153,10 @@ selector. In a field, a percent sign, a tab and the ends of lines are written
 `%25`, `%09`, `%0A` and `%0D`.
 
 The result is empty when it is not known.
+
+A line that is not complete, or that begins with another word, is an error that
+names the line and the reason. TestOrder leaves no line out, because that would
+change the order.
 
 `writeTo:` replaces an older run, but no other file. It replaces a file only when
 the whole first line is the one above. It never writes a file whose name ends in

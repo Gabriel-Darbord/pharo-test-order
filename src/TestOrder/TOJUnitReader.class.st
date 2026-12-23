@@ -41,7 +41,7 @@ TOJUnitReader >> initialize [
 ]
 
 { #category : 'reading' }
-TOJUnitReader >> readAttributesOn: aStream [
+TOJUnitReader >> readAttributesOn: aStream names: required [
 	"A value can hold a >, so the end of the element is the first > outside the quotes."
 
 	| attributes |
@@ -52,8 +52,28 @@ TOJUnitReader >> readAttributesOn: aStream [
 			| key quote |
 			key := (aStream upTo: $=) trimBoth.
 			quote := aStream next.
+			(quote isNotNil and: [ '"''' includes: quote ]) ifFalse: [ TOError signal: ('the attribute {1} has no quotes' format: { key }) ].
 			attributes at: key put: (self textFrom: (aStream upTo: quote)) ].
+	aStream atEnd ifTrue: [ TOError signal: 'it ends inside an element' ].
+	required do: [ :each | attributes at: each ifAbsent: [ TOError signal: ('an element has no attribute {1}' format: { each }) ] ].
 	^ attributes
+]
+
+{ #category : 'reading' }
+TOJUnitReader >> readFile: aFileReference [
+	"A file that was cut, or that is something else, must not give a part of an order without a word."
+
+	[
+		| text |
+		text := aFileReference contents.
+		self readReport: text readStream.
+		((text includesSubstring: '<testcase') and: [ (text includesSubstring: '</testsuite') not ]) ifTrue: [
+			TOError signal: 'it ends before the end of its testsuite' ] ]
+		on: TOError , ZnCharacterEncodingError
+		do: [ :error |
+				TOError signal: ('The report {1} cannot be read: {2}' format: {
+							 aFileReference fullName.
+							 error messageText }) ]
 ]
 
 { #category : 'reading' }
@@ -62,7 +82,7 @@ TOJUnitReader >> readFolder: aFileReference [
 	| files |
 	aFileReference isDirectory ifFalse: [ TOError signal: 'There is no folder ' , aFileReference fullName ].
 	files := aFileReference files select: [ :each | each extension = 'xml' ].
-	files do: [ :each | self readReport: each contents readStream ].
+	files do: [ :each | self readFile: each ].
 	suites ifEmpty: [ TOError signal: 'There is no report of a run in ' , aFileReference fullName ]
 ]
 
@@ -78,7 +98,7 @@ TOJUnitReader >> readNameOn: aStream [
 TOJUnitReader >> readReport: aStream [
 
 	| tests |
-	tests := OrderedCollection new.
+	tests := nil.
 	[
 		aStream skipTo: $<.
 		aStream atEnd ] whileFalse: [
@@ -86,17 +106,20 @@ TOJUnitReader >> readReport: aStream [
 			name := self readNameOn: aStream.
 			name = 'testsuite' ifTrue: [
 					| attributes |
-					attributes := self readAttributesOn: aStream.
+					attributes := self readAttributesOn: aStream names: #( 'name' ).
 					tests := OrderedCollection new.
 					suites at: (attributes at: 'name') put: {
 							attributes.
 							tests } ].
 			name = 'testcase' ifTrue: [
+					tests ifNil: [ TOError signal: 'it has a testcase outside of a testsuite' ].
 					tests add: {
-							(self readAttributesOn: aStream).
+							(self readAttributesOn: aStream names: #( 'classname' 'name' )).
 							(TOResult outcome: 'passed') } ].
 			(#( 'failure' 'error' 'skipped' ) includes: name) ifTrue: [
-				tests last at: 2 put: (self resultFor: name attributes: (self readAttributesOn: aStream)) ] ]
+					tests isEmptyOrNil ifTrue: [ TOError signal: ('it has a {1} outside of a testcase' format: { name }) ].
+					tests last at: 2 put: (self resultFor: name attributes: (self readAttributesOn: aStream names: #(  ))) ] ].
+	tests ifNil: [ TOError signal: 'it has no testsuite' ]
 ]
 
 { #category : 'reading' }
@@ -149,8 +172,15 @@ TOJUnitReader >> textFrom: aString [
 	^ text
 ]
 
-{ #category : 'private' }
+{ #category : 'reading' }
 TOJUnitReader >> timeOf: aSuiteName [
 
-	^ Time readFrom: ((suites at: aSuiteName) first at: 'timestamp') readStream
+	| text |
+	text := (suites at: aSuiteName) first at: 'timestamp' ifAbsent: [ '' ].
+	^ [ Time readFrom: text readStream ]
+		  on: Error
+		  do: [ :error |
+				  TOError signal:
+					  ('The report of {1} does not say at what time it began, so its place among the others is not known. The console of the build tells the order'
+						   format: { aSuiteName }) ]
 ]

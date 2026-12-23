@@ -4,6 +4,8 @@ I am one thing that is not the same in two states of an image: a method, a class
 My `kind` and my `name` say what I am about. `before` and `after` are the fields that TOImageScript wrote about it, or nil where the thing is not there. `description` says what changed, for a reader:
 
 	MCMockClassA>>#one: time stamp 'ab 7/7/2003 23:21' became 'nil'
+
+The state shows the value of a variable or a global down to some depth, and has one number for all that the value holds. When this number changed, my kind ends with ` contents`. Then I can only say that something in the value changed.
 "
 Class {
 	#name : 'TODifference',
@@ -76,6 +78,7 @@ TODifference >> className [
 { #category : 'accessing' }
 TODifference >> description [
 
+	self isContents ifTrue: [ ^ self title , ': something in its value changed, too far inside to show it here' ].
 	^ String streamContents: [ :stream |
 			  stream << self title.
 			  self isAdded
@@ -95,9 +98,23 @@ TODifference >> isAdded [
 ]
 
 { #category : 'testing' }
+TODifference >> isContents [
+	"I say that something changed in a value, below what the state shows of it."
+
+	^ kind endsWith: ' contents'
+]
+
+{ #category : 'testing' }
 TODifference >> isMethod [
 
 	^ kind = 'method'
+]
+
+{ #category : 'testing' }
+TODifference >> isPartOf: aDifference [
+	"The state has two lines for one variable: the text of its value, and one number for all that the value holds."
+
+	^ self isContents and: [ aDifference name = name and: [ kind = (aDifference kind , ' contents') ] ]
 ]
 
 { #category : 'testing' }
@@ -110,7 +127,8 @@ TODifference >> isRemoved [
 TODifference >> isUndoable [
 	"A class whose definition changed, a class that was removed and a package cannot be put back without compiling, which changes more than what is undone."
 
-	^ (#( 'method' 'variable' 'global' 'announcement' ) includes: kind) or: [ kind = 'class' and: [ self isAdded ] ]
+	^ self isContents or: [
+		  (#( 'method' 'variable' 'global' 'announcement' ) includes: kind) or: [ kind = 'class' and: [ self isAdded ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -129,7 +147,7 @@ TODifference >> name [
 TODifference >> precision [
 	"The same change can show in several places: a subscription is also a part of the value of a variable. The place that says the most about it has the lowest number."
 
-	^ #( 'method' 'class' 'announcement' 'global' 'variable' ) indexOf: kind ifAbsent: [ 6 ]
+	^ #( 'method' 'class' 'announcement' 'global' 'variable' 'global contents' 'variable contents' ) indexOf: kind ifAbsent: [ 8 ]
 ]
 
 { #category : 'printing' }
@@ -196,7 +214,7 @@ TODifference >> title [
 	^ (kind = 'announcement'
 		   ifTrue: [ 'The subscription of {2}' ]
 		   ifFalse: [ 'The {1} {2}' ]) format: {
-			  kind.
+			  (kind copyReplaceAll: ' contents' with: '').
 			  name }
 ]
 

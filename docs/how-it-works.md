@@ -137,6 +137,19 @@ state of the image right before the victim, with the culprit and without it:
 - packages;
 - subscriptions to the announcements of the system.
 
+For a variable and for a global, the state has two things: the value as a text,
+down to some depth, and one number for all that the value holds. So TestOrder
+also sees a change that is far inside a value, such as an element of a large
+collection. It cannot show this change, and then the report says only that
+something in the value changed. The number has limits too:
+
+- It counts the objects that are nearest to the variable first, and stops before
+  the step that would make more than 50000 objects. A change further away is not
+  seen.
+- It does not look inside a process, a semaphore, a block, a weak array, a
+  package or an object that belongs to the virtual machine. These hold the state
+  of the run.
+
 The state is written only there, and never before the culprit. Reading can hide
 a failure: a method definition of Monticello keeps the time stamp that it read
 once, so an early reader repairs the case of [this page](real-case.md).
@@ -149,6 +162,8 @@ Then it looks for the difference that decides. A replay keeps a part of the
 image right before the culprit, such as the compiled method, and puts it back
 right before the victim. If the victim passes, this part decides. TestOrder
 starts with all the differences and reduces them in the same way as the tests.
+It first takes the differences that it can show. Only when these do not decide,
+it adds the ones that are far inside a value.
 
 It can undo a method, a variable, a global, a subscription and a class that was
 added. Each subscription is undone apart from the others. A variable is put back
@@ -157,7 +172,7 @@ the element is taken out again. TestOrder cannot undo a changed definition of a
 class, a removed class or a package without compiling, which would change more.
 When no difference that can
 be undone decides, the report says so. The reason can also be an object that no
-variable holds, or a file.
+variable holds, a file, or a change beyond the limits above.
 
 ## The report and the snippet
 
@@ -169,7 +184,9 @@ command line with an error. The snippet is itself run in a fresh copy of the
 image, which reads it as the command `st` of Pharo does. This command ends a piece
 of code at each exclamation mark, also inside a comment, so the snippet writes
 `%21` for the ones in the name of a suite or a test. The snippet does what a
-replay does: an earlier test can fail or be skipped, and two instances of a test
-stay two instances. TestOrder compares the failure as in the replays, with the
+replay does: the resources of a suite are ready before its first test, an earlier
+test can fail or be skipped, and two instances of a test stay two instances. When
+the class of the victim expects it to fail, the failure is that it passes, and
+the snippet signals a failure then. TestOrder compares the failure as in the replays, with the
 statement that failed, and the report says whether the victim failed in the same
 way. When it did not, the command `find` does not write the snippet.

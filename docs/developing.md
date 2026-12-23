@@ -21,9 +21,12 @@ parameters that have the same name, a culprit that is skipped, two instances of 
 test, one instance that runs twice, a culprit in another package, a subscription that stays, two subscriptions of which one
 decides, a victim that fails alone at one statement and after a culprit at another
 one with the same text, a victim that fails at random, a victim that fails alone,
-and a run that hangs. Three more classes are for the tests of the recorder and of
-the command: parameters that hold one object twice or two alike objects, a test
-that compiles the method of another one, and a victim that fails in a replay only.
+a run that hangs, a change far inside a value, a resource that cleans what the
+culprit leaves, but too early, a victim that fails in a process that it starts,
+and a victim that should fail and passes. Four more classes are for the tests of
+the recorder and of the command: parameters that hold one object twice or two
+alike objects, parameters in a registry that they hold, a test that compiles the
+method of another one, and a victim that fails in a replay only.
 
 Their victims fail on purpose, and one of their tests never ends. So run
 `TestOrder-Tests`, which replays them in copies, and not the planted packages.
@@ -86,6 +89,8 @@ kinds stay, for these reasons:
   what each kind of line says; and one short comma in a loop, which a stream
   would not make clearer.
 - `isKindOf:` in `TORecorder`, because a suite can hold tests and other suites.
+- `== nil` in `TOComparison`, because an unknown object must not receive a message
+  there either.
 - `BaselineOfTestOrder` is not referenced, and `specification` is on the
   subcommands of `TOCommand` only.
 

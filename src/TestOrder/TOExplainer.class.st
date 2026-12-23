@@ -6,6 +6,8 @@ I explain a list of tests that makes its last test fail: what did a culprit leav
 I replay the list with the culprit and without it, and write the state of the image right before the victim in both. The state is only written there, never before the culprit, because reading the image can hide the failure: a time stamp that is read early is remembered.
 
 Then I check the changes by undoing them. A replay keeps a part of the image right before the culprit, such as the object of a compiled method, and puts it back right before the victim. When the victim passes, this part decides. I start with all the changes, and leave out changes as long as the victim passes.
+The state shows a value down to some depth only, and has one number for all that the value holds. A culprit can change something below that depth. So when the changes that the state shows do not decide, I also undo the ones that only this number tells. To undo such a change, a replay keeps all the objects that the value holds.
+
 "
 Class {
 	#name : 'TOExplainer',
@@ -49,12 +51,19 @@ TOExplainer >> addDetailsTo: differences without: anOrder [
 
 { #category : 'private' }
 TOExplainer >> decidingAmong: differences of: aCulprit [
-	"Answer an empty collection when the victim fails even when all the differences are undone. The reducer keeps the first ones that decide, so the most precise ones come first."
+	"The differences that a reader can see come first. The state only tells that something deep in a value changed, and to undo that puts back much more. So I look there only when the others do not decide: first at all together, then at each alone, because one value that is put back can break the run."
 
-	differences ifEmpty: [ ^ #(  ) ].
-	(self firstOf: { differences } of: aCulprit) = 0 ifTrue: [ ^ #(  ) ].
-	^ (TOReducer firstOf: [ :candidates | self firstOf: candidates of: aCulprit ]) reduce:
-		  (differences sorted: [ :each | each precision ] ascending)
+	| deciding contents index |
+	deciding := self smallestDecidingAmong: (differences reject: [ :each | each isContents ]) of: aCulprit.
+	deciding ifNotEmpty: [ ^ deciding ].
+	contents := differences select: [ :each | each isContents ].
+	contents ifEmpty: [ ^ #(  ) ].
+	deciding := self smallestDecidingAmong: differences of: aCulprit.
+	deciding ifNotEmpty: [ ^ deciding ].
+	index := self firstOf: (contents collect: [ :each | { each } ]) of: aCulprit.
+	^ index = 0
+		  ifTrue: [ #(  ) ]
+		  ifFalse: [ { (contents at: index) } ]
 ]
 
 { #category : 'private' }
@@ -84,19 +93,20 @@ TOExplainer >> differencesBy: aCulprit [
 { #category : 'explaining' }
 TOExplainer >> explain: aCulprit [
 
-	| differences deciding undone |
-	logBlock value: 'Comparing the image with and without ' , aCulprit name.
-	differences := self differencesBy: aCulprit.
-	logBlock value: ('	{1} differences' format: { differences size }).
-	deciding := self decidingAmong: (differences select: [ :each | each isUndoable ]) of: aCulprit.
-	undone := deciding ifNotEmpty: [ self verdictsUndoing: deciding of: aCulprit times: repeats ] ifEmpty: [ nil ].
-	(undone isNotNil and: [ undone isAlwaysPass not ]) ifTrue: [ deciding := #(  ) ].
-	deciding do: [ :each | logBlock value: '	decides: ' , each description ].
-	^ TOExplanation
-		  culprit: aCulprit
-		  differences: differences
-		  deciding: deciding
-		  undone: undone
+	   | differences deciding undone hidden |
+	   logBlock value: 'Comparing the image with and without ' , aCulprit name.
+	   differences := self differencesBy: aCulprit.
+	   hidden := self shownElsewhereAmong: differences.
+	   logBlock value: ('	{1} differences' format: { (differences size - hidden size) }).
+	   deciding := self decidingAmong: (differences select: [ :each | each isUndoable ]) of: aCulprit.
+	   undone := deciding ifNotEmpty: [ self verdictsUndoing: deciding of: aCulprit times: repeats ] ifEmpty: [ nil ].
+	   (undone isNotNil and: [ undone isAlwaysPass not ]) ifTrue: [ deciding := #(  ) ].
+	   deciding do: [ :each | logBlock value: '	decides: ' , each description ].
+	   ^ TOExplanation
+		     culprit: aCulprit
+		     differences: (differences copyWithoutAll: (hidden copyWithoutAll: deciding))
+		     deciding: deciding
+		     undone: undone
 ]
 
 { #category : 'private' }
@@ -165,6 +175,25 @@ TOExplainer >> planUndoing: differences of: aCulprit [
 TOExplainer >> repeats: anInteger [
 
 	repeats := anInteger
+]
+
+{ #category : 'private' }
+TOExplainer >> shownElsewhereAmong: differences [
+	   "When the text of a value shows a change, the number of its contents tells nothing more to a reader."
+
+	   | shown |
+	   shown := differences reject: [ :each | each isContents ].
+	   ^ differences select: [ :each | shown anySatisfy: [ :other | each isPartOf: other ] ]
+]
+
+{ #category : 'private' }
+TOExplainer >> smallestDecidingAmong: differences of: aCulprit [
+	"Answer an empty collection when the victim fails even when all the differences are undone. The reducer keeps the first ones that decide, so the most precise ones come first."
+
+	differences ifEmpty: [ ^ #(  ) ].
+	(self firstOf: { differences } of: aCulprit) = 0 ifTrue: [ ^ #(  ) ].
+	^ (TOReducer firstOf: [ :candidates | self firstOf: candidates of: aCulprit ]) reduce:
+		  (differences sorted: [ :each | each precision ] ascending)
 ]
 
 { #category : 'private' }

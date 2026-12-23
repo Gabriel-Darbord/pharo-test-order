@@ -19,8 +19,8 @@ pharo Tools.image clap testorder --help
 A relative path starts at the folder where you type the command.
 
 A command ends with the status 0 when it did its work. It ends with 1, and
-prints the reason, when an option is wrong, when a file is missing, when
-`find` found no list, when a run has no test, or when the run of `record` stopped
+prints the reason, when an option is wrong, when a file is missing or cannot be
+read as what it should be, when `find` found no list, when a run has no test, or when the run of `record` stopped
 before its end. The file of such a run is still written, with the tests that
 began. `find` also ends with 1 when the snippet does not make the victim fail in
 the same way. The report is then written and says so, and the snippet is not

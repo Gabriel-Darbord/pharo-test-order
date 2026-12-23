@@ -108,6 +108,23 @@ TORecorderTest >> testCaseWithTheNameOfAnotherOne [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testCasesInOneRegistry [
+	"The registry of the class holds the parameters of all the suites, and each parameter holds the registry. Only the second case fails."
+
+	| cases run |
+	cases := TOPlantedRegisteredTest buildSuite tests.
+	self assert: cases first nameForReport equals: cases second nameForReport.
+	run := self record: {
+			       cases second.
+			       cases first.
+			       cases second }.
+	self assert: run has: #( 'failed' 'passed' 'failed' ) builds: #( 1 1 1 ).
+	self assert: (run order tests collect: [ :each | each index ] as: Array) equals: #( 2 1 2 ).
+	run := self recorder runSuite: TOPlantedRegisteredTest buildSuite.
+	self assert: (run failures collect: [ :each | each index ] as: Array) equals: #( 2 )
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testCasesOfAParametrizedTest [
 	"Each case is found again at its own place, in any order. The cases leave their number in a variable, so they run in a copy."
 

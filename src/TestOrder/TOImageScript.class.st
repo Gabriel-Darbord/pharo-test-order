@@ -21,6 +21,8 @@ A plan is a text file. Each line is a list of fields separated by tabs, and the 
 
 The log uses the same form: `begin` and `end` lines around each test, a `failed` line before the `end` of a test that failed, `missing` for a test that the image has not, `failure` lines at the end, and `done` when the plan came to its end.
 
+The state of a copy has two lines for a variable and for a global. The first one shows the value as a text, down to some depth. The second one, `variable contents` or `global contents`, has one number for all that the value holds, up to 50000 objects. So a change far inside a value is seen too, although the text does not show it.
+
 The source of a failed statement is read after the last test, because reading can change what later tests see. So a `failed` line has only the places in the compiled methods, and the `failure` line has the text. When a run is stopped before its end, `writeTextsOfFailures:to:` finds the text from the places, in another copy. A method that was compiled during the run is not in that copy, so the failure then has no text.
 
 "
@@ -68,6 +70,21 @@ TOImageScript >> blocksOf: aCompiledCode [
 			blocks add: block.
 			blocks addAll: (self blocksOf: block) ].
 	^ blocks
+]
+
+{ #category : 'snippets' }
+TOImageScript >> caseNamed: names runningIn: aContext [
+	"Answer the test case of this class and selector that is running, or nil. SUnit signals some failures after the test, such as the one of a process that the test forked, so the whole run of the case counts."
+
+	| context |
+	context := aContext.
+	[
+		context isNil or: [
+				(#( #performTest #runCase #runCaseManaged ) includes: context selector) and: [
+						(context receiver isKindOf: TestCase) and: [
+							context receiver class name = names first and: [ context receiver selector asString = names second ] ] ] ] ] whileFalse: [
+		context := context sender ].
+	^ context ifNotNil: [ context receiver ]
 ]
 
 { #category : 'running' }
@@ -231,6 +248,17 @@ TOImageScript >> framesOf: aTestCase in: aContext [
 	^ frames
 ]
 
+{ #category : 'state' }
+TOImageScript >> hasMoreThanItsText: anObject [
+	"A text is cut after 300 characters. The other values that I print are complete."
+
+	| class |
+	class := thisContext objectClass: anObject.
+	^ (self isPrintedClass: class)
+		  ifTrue: [ (class includesBehavior: String) and: [ anObject size > 300 ] ]
+		  ifFalse: [ (self isOpaqueClass: class) not ]
+]
+
 { #category : 'undoing' }
 TOImageScript >> isKeptAsItIs: aClass [
 
@@ -264,24 +292,47 @@ TOImageScript >> isPrintedClass: aClass [
 
 { #category : 'undoing' }
 TOImageScript >> keep: aKind named: aName [
-	"Answer what restore: needs to put this part of the image back. I look at nothing else: in particular I do not read the source of a method, because that can be the very thing that hides the failure."
+	"Answer what restore: needs to put this part of the image back. I look at nothing else: in particular I do not read the source of a method, because that can be the very thing that hides the failure. For the contents of a variable I keep the variable and all that it holds, however deep."
 
-	| graph value |
+	| graph value base |
 	graph := IdentityDictionary new.
-	value := aKind = 'method'
+	base := aKind copyReplaceAll: ' contents' with: ''.
+	value := base = 'method'
 		         ifTrue: [ self methodNamed: aName ]
 		         ifFalse: [
-				         aKind = 'announcement'
+				         base = 'announcement'
 					         ifTrue: [ self subscriptionsNamed: aName ]
-					         ifFalse: [ self valueOf: aKind named: aName ] ].
-	((#( 'variable' 'global' ) includes: aKind) and: [ value ~~ nil ]) ifTrue: [ self remember: value depth: 6 in: graph ].
+					         ifFalse: [ self valueOf: base named: aName ] ].
+	((#( 'variable' 'global' ) includes: base) and: [ value ~~ nil ]) ifTrue: [
+			base = aKind
+				ifTrue: [ self remember: value depth: 6 in: graph ]
+				ifFalse: [ self rememberContentsOf: value in: graph ] ].
 	^ {
-		  aKind.
+		  base.
 		  aName.
 		  value.
-		  ((aKind = 'method' and: [ value ~~ nil ]) ifTrue: [ value methodClass protocolNameOfSelector: value selector ]).
+		  ((base = 'method' and: [ value ~~ nil ]) ifTrue: [ value methodClass protocolNameOfSelector: value selector ]).
 		  graph.
-		  (aKind = 'global' and: [ Smalltalk globals includesKey: aName asSymbol ]) }
+		  (base = 'global' and: [ Smalltalk globals includesKey: aName asSymbol ]) }
+]
+
+{ #category : 'state' }
+TOImageScript >> kindOf: aClass in: kinds [
+	"Answer how I read the objects of this class, and a number for its name. `kinds` remembers it, because the state has very many objects."
+
+	^ kinds at: aClass ifAbsentPut: [
+			  {
+				  (((self isPrintedClass: aClass) or: [ self isOpaqueClass: aClass ])
+					   ifTrue: [ #leaf ]
+					   ifFalse: [
+							   aClass isBits
+								   ifTrue: [ #bits ]
+								   ifFalse: [
+										   (aClass includesBehavior: HashedCollection)
+											   ifTrue: [ #hashed ]
+											   ifFalse: [ #ordered ] ] ]).
+				  (self numberOfText: aClass name asString).
+				  (self isPrintedClass: aClass) } ]
 ]
 
 { #category : 'lines' }
@@ -482,6 +533,93 @@ TOImageScript >> methodNamed: aName [
 	^ (self behaviorNamed: parts first) ifNotNil: [ :class | class methodDict at: parts second asSymbol ifAbsent: [ nil ] ]
 ]
 
+{ #category : 'state' }
+TOImageScript >> numberOf: anObject knowing: numbers kinds: kinds [
+	"The number changes when the object holds something else, or in another order. The order in a hashed collection does not count."
+
+	| class kind number |
+	class := thisContext objectClass: anObject.
+	kind := self kindOf: class in: kinds.
+	number := kind second.
+	kind first = #bits ifTrue: [
+			1 to: (thisContext objectSize: anObject) do: [ :index |
+			number := number * 31 + (thisContext object: anObject basicAt: index) bitAnd: 16r3FFFFFFF ] ].
+	(self partsOf: anObject kinds: kinds) do: [ :part |
+			| one |
+			one := numbers at: part ifAbsent: [ self numberOfLeaf: part kinds: kinds ].
+			number := kind first = #hashed
+				          ifTrue: [ number + (one * 1664525 + 1013904223 bitAnd: 16r3FFFFFFF) bitAnd: 16r3FFFFFFF ]
+				          ifFalse: [ number * 31 + one bitAnd: 16r3FFFFFFF ] ].
+	^ number
+]
+
+{ #category : 'state' }
+TOImageScript >> numberOfContents: anObject [
+	"Answer one number for all that the object holds, however deep, as objectsIn:kinds: finds it. Two runs that hold the same have the same number. The second round adds to the number of each object the numbers of those that it holds."
+
+	| kinds objects none numbers |
+	kinds := IdentityDictionary new.
+	objects := self objectsIn: anObject kinds: kinds.
+	none := IdentityDictionary new.
+	numbers := IdentityDictionary new.
+	objects do: [ :each | numbers at: each put: (self numberOf: each knowing: none kinds: kinds) ].
+	^ objects
+		  inject: (self numberOfLeaf: anObject kinds: kinds)
+		  into: [ :sum :each | sum + (self numberOf: each knowing: numbers kinds: kinds) ]
+]
+
+{ #category : 'state' }
+TOImageScript >> numberOfLeaf: anObject kinds: kinds [
+	"Many of them are nil or small numbers, so these come first."
+
+	| kind |
+	kind := self kindOf: (thisContext objectClass: anObject) in: kinds.
+	^ anObject == nil
+		  ifTrue: [ 7 ]
+		  ifFalse: [
+				  kind third
+					  ifFalse: [ kind second ]
+					  ifTrue: [
+							  (thisContext objectClass: anObject) == SmallInteger
+								  ifTrue: [ (anObject bitXor: anObject >> 30) bitAnd: 16r3FFFFFFF ]
+								  ifFalse: [
+										  self numberOfText: ((anObject isKindOf: String)
+												   ifTrue: [ anObject ]
+												   ifFalse: [ anObject printString ]) ] ] ]
+]
+
+{ #category : 'state' }
+TOImageScript >> numberOfText: aString [
+	"The same text has the same number in each copy."
+
+	^ (String stringHash: aString initialHash: 0) bitAnd: 16r3FFFFFFF
+]
+
+{ #category : 'state' }
+TOImageScript >> objectsIn: anObject kinds: kinds [
+	"Answer the object, the objects that it holds, the ones that these hold, and so on. Each step goes one further away. I answer complete steps only, and stop before the step that makes too many objects: a part of a step would not be the same part in each run, because the order in a hashed collection differs."
+
+	| limit found seen level next |
+	limit := 50000.
+	found := OrderedCollection new.
+	seen := IdentitySet new.
+	seen add: anObject.
+	level := (self kindOf: (thisContext objectClass: anObject) in: kinds) first = #leaf
+		         ifTrue: [ #(  ) ]
+		         ifFalse: [ { anObject } ].
+	[ level isEmpty or: [ found size + level size > limit ] ] whileFalse: [
+			found addAll: level.
+			next := OrderedCollection new.
+			level do: [ :each |
+					found size + next size > limit ifFalse: [
+							(self partsOf: each kinds: kinds) do: [ :part |
+									((self kindOf: (thisContext objectClass: part) in: kinds) first = #leaf or: [ seen includes: part ]) ifFalse: [
+											seen add: part.
+											next add: part ] ] ] ].
+			level := next ].
+	^ found
+]
+
 { #category : 'failures' }
 TOImageScript >> onOneLine: aString [
 
@@ -527,7 +665,7 @@ TOImageScript >> outcomeOf: aTestCase number: aNumber failures: failures [
 
 { #category : 'snippets' }
 TOImageScript >> outcomeOfSnippet: aPath victim: aVictim failures: failures [
-	"Read the file as the command st of Pharo reads it. The compiler alone takes some code that this command does not."
+	"Read the file as the command st of Pharo reads it. The compiler alone takes some code that this command does not. A victim that should fail and passes makes the snippet itself signal a failure: see TOSnippet."
 
 	| outcome |
 	outcome := 'passed'.
@@ -539,11 +677,11 @@ TOImageScript >> outcomeOfSnippet: aPath victim: aVictim failures: failures [
 		do: [ :exception |
 				(self outcomeFor: exception) ifNil: [ exception pass ] ifNotNil: [ :found |
 						| case |
-						case := self testRunningIn: exception signalerContext.
-						(case ~~ nil and: [ case class name = aVictim second and: [ case selector asString = aVictim third ] ]) ifFalse: [
+						case := self caseNamed: aVictim allButFirst runningIn: exception signalerContext.
+						outcome := case ifNotNil: [ found ] ifNil: [ 'unexpected pass' ].
+						(case isNil and: [ ((self textOf: exception) beginsWith: 'Unexpected pass: ') not ]) ifTrue: [
 							Error signal: 'the snippet failed outside of its last test: ' , (self textOf: exception) ].
-						outcome := found.
-						found = 'skipped' ifFalse: [ failures add: (self failure: aVictim first from: exception in: case) ] ] ].
+						(case isNil or: [ found = 'skipped' ]) ifFalse: [ failures add: (self failure: aVictim first from: exception in: case) ] ] ].
 	^ outcome
 ]
 
@@ -562,6 +700,23 @@ TOImageScript >> packagesMatching: patterns [
 						regex := pattern asRegex.
 						Object packageOrganizer packageNames do: [ :each | (regex matches: each) ifTrue: [ names add: each ] ] ] ].
 	^ names asArray
+]
+
+{ #category : 'state' }
+TOImageScript >> partsOf: anObject kinds: kinds [
+	"Answer what the object holds. The table of a hashed collection has empty places, and its order differs from run to run."
+
+	| class kind |
+	class := thisContext objectClass: anObject.
+	kind := (self kindOf: class in: kinds) first.
+	^ kind = #ordered
+		  ifTrue: [
+				  ((1 to: class instSize) collect: [ :index | thisContext object: anObject instVarAt: index ])
+				  , ((1 to: (thisContext objectSize: anObject)) collect: [ :index | thisContext object: anObject basicAt: index ]) ]
+		  ifFalse: [
+				  kind = #hashed
+					  ifTrue: [ (self elementsOfHashed: anObject) , (self slotsOfHashed: anObject) ]
+					  ifFalse: [ #(  ) ] ]
 ]
 
 { #category : 'failures' }
@@ -610,14 +765,43 @@ TOImageScript >> remember: anObject depth: anInteger in: graph [
 	| class |
 	class := thisContext objectClass: anObject.
 	(anInteger = 0 or: [ graph size > 20000 or: [ (self isKeptAsItIs: class) or: [ graph includesKey: anObject ] ] ]) ifFalse: [
-			| fixed indexed |
-			fixed := (1 to: class instSize) collect: [ :index | thisContext object: anObject instVarAt: index ].
-			indexed := (1 to: (thisContext objectSize: anObject)) collect: [ :index | thisContext object: anObject basicAt: index ].
-			graph at: anObject put: {
-					fixed.
-					indexed }.
-			fixed do: [ :each | self remember: each depth: anInteger - 1 in: graph ].
-			class isBits ifFalse: [ indexed do: [ :each | self remember: each depth: anInteger - 1 in: graph ] ] ]
+			| contents |
+			self rememberObject: anObject in: graph.
+			contents := graph at: anObject.
+			contents first do: [ :each | self remember: each depth: anInteger - 1 in: graph ].
+			class isBits ifFalse: [ contents second do: [ :each | self remember: each depth: anInteger - 1 in: graph ] ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> rememberContentsOf: anObject in: graph [
+	"Keep what all the objects hold that numberOfContents: reads. It reads the elements of a hashed collection and the text of a string, so I keep the table of the first and the string itself."
+
+	| kinds |
+	kinds := IdentityDictionary new.
+	self rememberText: anObject in: graph.
+	(self objectsIn: anObject kinds: kinds) do: [ :each |
+			self rememberObject: each in: graph.
+			(self kindOf: (thisContext objectClass: each) in: kinds) first = #hashed ifTrue: [
+				self rememberObject: (self slot: 'array' of: each) in: graph ].
+			(self partsOf: each kinds: kinds) do: [ :part | self rememberText: part in: graph ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> rememberObject: anObject in: graph [
+
+	graph at: anObject put: {
+			((1 to: (thisContext objectClass: anObject) instSize) collect: [ :index | thisContext object: anObject instVarAt: index ]).
+			((1 to: (thisContext objectSize: anObject)) collect: [ :index | thisContext object: anObject basicAt: index ]) }
+]
+
+{ #category : 'undoing' }
+TOImageScript >> rememberText: anObject in: graph [
+	"A string can be changed in place, a symbol cannot."
+
+	| class |
+	class := thisContext objectClass: anObject.
+	((class includesBehavior: String) and: [ (class includesBehavior: Symbol) not ]) ifTrue: [
+		self rememberObject: anObject in: graph ]
 ]
 
 { #category : 'running' }
@@ -805,6 +989,14 @@ TOImageScript >> slot: aName of: anObject [
 	^ thisContext object: anObject instVarAt: ((thisContext objectClass: anObject) allInstVarNames indexOf: aName)
 ]
 
+{ #category : 'state' }
+TOImageScript >> slotsOfHashed: anObject [
+	"Answer what a hashed collection holds beside its elements."
+
+	^ ((thisContext objectClass: anObject) allInstVarNames reject: [ :each | #( 'array' 'tally' ) includes: each ]) asArray collect: [
+		  :each | self slot: each of: anObject ]
+]
+
 { #category : 'undoing' }
 TOImageScript >> subscriptionsNamed: aName [
 
@@ -836,17 +1028,6 @@ TOImageScript >> suitesOfRunner: packageNames seed: seeds [
 				  ifFalse: [ 'tests' ]) }).
 	seeds ifNotEmpty: [ runner shuffleSeed: seeds first asInteger ].
 	^ (runner runPackages: packageNames) reject: [ :each | each isNil ]
-]
-
-{ #category : 'snippets' }
-TOImageScript >> testRunningIn: aContext [
-	"Answer the test case whose method is running, or nil."
-
-	| context |
-	context := aContext.
-	[ context isNil or: [ (#( #performTest #runCase ) includes: context selector) and: [ context receiver isKindOf: TestCase ] ] ]
-		whileFalse: [ context := context sender ].
-	^ context ifNotNil: [ context receiver ]
 ]
 
 { #category : 'failures' }
@@ -1045,6 +1226,19 @@ TOImageScript >> writeClass: aClass on: aStream [
 ]
 
 { #category : 'state' }
+TOImageScript >> writeContents: aKind named: aName value: anObject on: aStream [
+	"The text of a value stops at some depth. This line tells that something below it changed."
+
+	(self hasMoreThanItsText: anObject) ifTrue: [
+			self
+				write: {
+						(aKind , ' contents').
+						aName.
+						(self numberOfContents: anObject) }
+				on: aStream ]
+]
+
+{ #category : 'state' }
 TOImageScript >> writeDetailsOf: names to: aPath [
 	"The names are those of methods. A method that is not there gives no line."
 
@@ -1087,6 +1281,11 @@ TOImageScript >> writeGlobalsOn: aStream [
 								'global'.
 								each key.
 								(self textOfValue: each value depth: 3) }
+						on: aStream.
+					self
+						writeContents: 'global'
+						named: each key
+						value: each value
 						on: aStream ] ]
 ]
 
@@ -1184,6 +1383,11 @@ TOImageScript >> writeVariable: aName value: anObject on: aStream [
 				'variable'.
 				aName.
 				(self textOfValue: anObject depth: 4) }
+		on: aStream.
+	self
+		writeContents: 'variable'
+		named: aName
+		value: anObject
 		on: aStream
 ]
 

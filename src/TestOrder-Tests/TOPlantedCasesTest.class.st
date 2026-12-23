@@ -77,6 +77,28 @@ TOPlantedCasesTest >> replayer [
 ]
 
 { #category : 'tests' }
+TOPlantedCasesTest >> testChangeFarInsideAValue [
+	"A change that a short text of the value does not show: far down, in a large collection, or at the end of a long text."
+
+	#( 'Chain' 'testChangesTheChain' 'testChainIsAsItWas' 'Table' 'testChangesTheTable' 'testTableIsAsItWas' 'List' 'testChangesTheList'
+	   'testListIsAsItWas' 'Letters' 'testChangesTheLetters' 'testLettersAreAsTheyWere' )
+		groupsOf: 3
+		atATimeDo: [ :variable :culprit :victim |
+				self
+					investigate: { ('Planted' -> {
+							 'TOPlantedOneCulpritTest>>#testAddsNumbers'.
+							 ('TOPlantedDeepTest>>#' , culprit).
+							 ('TOPlantedDeepTest>>#' , victim) }) }
+					checking: [ :investigation |
+							self assert: investigation finds: { ('TOPlantedDeepTest>>#' , culprit) }.
+							self
+								assert: investigation
+								explains:
+								{ ('The variable TOPlantedDeepTest>>{1}: something in its value changed, too far inside to show it here' format:
+									 { variable }) } ] ]
+]
+
+{ #category : 'tests' }
 TOPlantedCasesTest >> testCulpritInAnotherPackage [
 
 	self
@@ -224,6 +246,19 @@ TOPlantedCasesTest >> testResourceIsNewInEachSuite [
 ]
 
 { #category : 'tests' }
+TOPlantedCasesTest >> testResourceThatCleansTooEarly [
+	"The resource is ready before the culprit runs, in a replay and in the snippet."
+
+	self
+		investigate: { ('Planted' -> #( 'TOPlantedCleanedTest>>#testLeavesMark' 'TOPlantedCleanedTest>>#testNeedsNoMark' )) }
+		checking: [ :investigation |
+				self assert: investigation finds: #( 'TOPlantedCleanedTest>>#testLeavesMark' ).
+				self
+					assert: investigation
+					explains: #( 'The variable TOPlantedCleanedTest>>Mark: the value "nil" became "''left by a test''"' ) ]
+]
+
+{ #category : 'tests' }
 TOPlantedCasesTest >> testRunThatHangs [
 	"The copies are killed when the time is over."
 
@@ -313,6 +348,18 @@ TOPlantedCasesTest >> testVictimThatFailsAtRandom [
 ]
 
 { #category : 'tests' }
+TOPlantedCasesTest >> testVictimThatFailsInItsProcess [
+
+	self
+		investigate: { ('Planted' -> #( 'TOPlantedForkingTest>>#testLeavesMark' 'TOPlantedForkingTest>>#testStartsAProcess' )) }
+		checking: [ :investigation |
+				self assert: investigation finds: #( 'TOPlantedForkingTest>>#testLeavesMark' ).
+				self
+					assert: investigation
+					explains: #( 'The variable TOPlantedForkingTest>>Mark: the value "nil" became "''left by a test''"' ) ]
+]
+
+{ #category : 'tests' }
 TOPlantedCasesTest >> testVictimThatFailsInTwoWays [
 
 	self
@@ -326,4 +373,17 @@ TOPlantedCasesTest >> testVictimThatFailsInTwoWays [
 					assert: (investigation culprits collect: [ :each | each name ] as: Array)
 					equals: #( 'TOPlantedTwiceTest>>#testLeavesMark' ).
 				self assertEmpty: investigation explanations ]
+]
+
+{ #category : 'tests' }
+TOPlantedCasesTest >> testVictimThatShouldFail [
+
+	self
+		investigate:
+		{ ('Planted' -> #( 'TOPlantedExpectedFailureTest>>#testLeavesMark' 'TOPlantedExpectedFailureTest>>#testNeedsAMark' )) }
+		checking: [ :investigation |
+				self assert: investigation finds: #( 'TOPlantedExpectedFailureTest>>#testLeavesMark' ).
+				self
+					assert: investigation
+					explains: #( 'The variable TOPlantedExpectedFailureTest>>Mark: the value "nil" became "''left by a test''"' ) ]
 ]

@@ -45,7 +45,7 @@ TOStateReader >> differences [
 		           collect: [ :each | each name ]
 		           as: Set.
 	^ (found reject: [ :each |
-			   (#( 'method' 'variable' ) includes: each kind)
+			   (#( 'method' 'variable' 'variable contents' ) includes: each kind)
 				   ifTrue: [ classes includes: each className ]
 				   ifFalse: [ each kind = 'class' and: [ (each name endsWith: ' class') and: [ classes includes: each className ] ] ] ])
 		  asArray

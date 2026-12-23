@@ -23,7 +23,8 @@ Class {
 		'seed',
 		'deprecationsAsErrors',
 		'listed',
-		'packagesWithoutReport'
+		'packagesWithoutReport',
+		'spares'
 	],
 	#category : 'TestOrder-Record',
 	#package : 'TestOrder',
@@ -147,22 +148,12 @@ TORecorder >> packagesWithoutReport [
 ]
 
 { #category : 'private' }
-TORecorder >> placeOf: aTestCase among: cases comparedBy: aComparison [
+TORecorder >> placeOf: aTestCase among: cases suchThat: aBlock [
 	"Answer the place of the test among those that its class built for the same selector, or nil. A copy can only run what the class builds, so another test must not be recorded in the place of this one. The name does not tell: two parameters can print the same text."
 
 	cases withIndexDo: [ :each :index |
-		(each nameForReport = aTestCase nameForReport and: [ aComparison is: each sameAs: aTestCase ]) ifTrue: [ ^ index ] ].
+		(each nameForReport = aTestCase nameForReport and: [ aBlock value: each value: index ]) ifTrue: [ ^ index ] ].
 	^ nil
-]
-
-{ #category : 'private' }
-TORecorder >> placeOf: aTestCase amongNew: cases comparedBy: aComparison [
-	"No other test has its place among these, so nothing is left to try when none of them is the same."
-
-	^ (self placeOf: aTestCase among: cases comparedBy: aComparison) ifNil: [
-			  self signalNoPlaceFor: aTestCase because: ((cases anySatisfy: [ :each | each nameForReport = aTestCase nameForReport ])
-					   ifTrue: [ 'builds a test with this name, but the two do not hold the same objects' ]
-					   ifFalse: [ 'does not build this test' ]) ]
 ]
 
 { #category : 'private' }
@@ -323,6 +314,15 @@ TORecorder >> signalNoPlaceFor: aTestCase because: aString [
 ]
 
 { #category : 'private' }
+TORecorder >> spareOf: aTestCase at: anIndex [
+	"Answer the test at this place in one more suite of the class. It shows which objects the class makes for each suite. No test is recorded in this suite."
+
+	| cases |
+	cases := spares at: aTestCase class name ifAbsentPut: [ TOImageScript new casesBuiltBy: aTestCase class name ].
+	^ (self casesLike: aTestCase in: cases) at: anIndex ifAbsent: [ nil ]
+]
+
+{ #category : 'private' }
 TORecorder >> testAt: anIndex build: anInteger of: aTestCase [
 
 	^ (TOTest
@@ -336,16 +336,41 @@ TORecorder >> testAt: anIndex build: anInteger of: aTestCase [
 ]
 
 { #category : 'private' }
+TORecorder >> testOf: aTestCase from: start in: builds comparedBy: aComparison [
+	"Answer nil when no suite has a test that holds the same. I look first for a test that is the same without a doubt. The other comparison is for tests that an object on both sides holds: see TOComparison."
+
+	{
+		[ :each :index | aComparison is: each sameAs: aTestCase ].
+		[ :each :index |
+			(self spareOf: aTestCase at: index)
+				ifNil: [ false ]
+				ifNotNil: [ :spare | aComparison is: each sameAs: aTestCase builtAgainAs: spare ] ] } do: [ :block |
+			start to: builds size do: [ :number |
+					(self placeOf: aTestCase among: (self casesLike: aTestCase in: (builds at: number)) suchThat: block) ifNotNil: [ :place |
+						^ self testAt: place build: number of: aTestCase ] ] ].
+	^ nil
+]
+
+{ #category : 'private' }
 TORecorder >> testOf: aTestCase in: builds comparedBy: aComparison [
 
-	builds withIndexDo: [ :cases :number |
-			(self placeOf: aTestCase among: (self casesLike: aTestCase in: cases) comparedBy: aComparison) ifNotNil: [ :place |
-				^ self testAt: place build: number of: aTestCase ] ].
+	(self
+		 testOf: aTestCase
+		 from: 1
+		 in: builds
+		 comparedBy: aComparison) ifNotNil: [ :found | ^ found ].
 	builds add: (TOImageScript new casesBuiltBy: aTestCase class name).
-	^ self
-		  testAt: (self placeOf: aTestCase amongNew: (self casesLike: aTestCase in: builds last) comparedBy: aComparison)
-		  build: builds size
-		  of: aTestCase
+	^ (self
+		   testOf: aTestCase
+		   from: builds size
+		   in: builds
+		   comparedBy: aComparison) ifNil: [
+			  self
+				  signalNoPlaceFor: aTestCase
+				  because:
+					  (((self casesLike: aTestCase in: builds last) anySatisfy: [ :each | each nameForReport = aTestCase nameForReport ])
+						   ifTrue: [ 'builds a test with this name, but the two do not hold the same objects' ]
+						   ifFalse: [ 'does not build this test' ]) ]
 ]
 
 { #category : 'private' }
@@ -354,6 +379,7 @@ TORecorder >> testsOfCases: cases [
 
 	| comparison built |
 	comparison := TOComparison new.
+	spares := Dictionary new.
 	built := Dictionary new.
 	^ cases collect: [ :case |
 		  self testOf: case in: (built at: case class name ifAbsentPut: [ OrderedCollection new ]) comparedBy: comparison ]

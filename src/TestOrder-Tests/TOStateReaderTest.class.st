@@ -56,6 +56,27 @@ TOStateReaderTest >> testChangedValue [
 ]
 
 { #category : 'tests' }
+TOStateReaderTest >> testContents [
+	"The number tells that something changed. The text of the variable does not show it, and the one of the global does."
+
+	| before after differences |
+	before := self stateOf:
+		          #( #( 'variable' 'A>>Mark' 'B(1)' ) #( 'variable contents' 'A>>Mark' '1' ) #( 'global' 'C' 'D(1)' )
+		             #( 'global contents' 'C' '1' ) ).
+	after := self stateOf:
+		         #( #( 'variable' 'A>>Mark' 'B(1)' ) #( 'variable contents' 'A>>Mark' '2' ) #( 'global' 'C' 'D(2)' )
+		            #( 'global contents' 'C' '2' ) ).
+	differences := (TOStateReader from: before to: after ignoring: before) differences.
+	self assert: (differences collect: [ :each | each kind ]) equals: #( 'variable contents' 'global' 'global contents' ).
+	self
+		assert: differences first description
+		equals: 'The variable A>>Mark: something in its value changed, too far inside to show it here'.
+	self assert: (differences third isPartOf: differences second).
+	self deny: (differences first isPartOf: differences second).
+	differences do: [ :each | self assert: each isUndoable ]
+]
+
+{ #category : 'tests' }
 TOStateReaderTest >> testEqualStates [
 
 	self assertEmpty: (self descriptionsFrom: #( #( 'global' 'A' '1' ) ) to: #( #( 'global' 'A' '1' ) ))
@@ -79,6 +100,45 @@ TOStateReaderTest >> testLongValueIsShownWhereItDiffers [
 	self assert: (text includesSubstring: 'ax"').
 	self assert: (text includesSubstring: 'ay"').
 	self assert: text size < 200
+]
+
+{ #category : 'tests' }
+TOStateReaderTest >> testNumberOfContents [
+	"Two objects that hold the same have the same number, whatever the order in a hashed collection."
+
+	| script chain table other |
+	script := TOImageScript new.
+	chain := [ :end | (1 to: 20) inject: end into: [ :found :each | each -> found ] ].
+	self assert: (script numberOfContents: (chain value: 'end')) equals: (script numberOfContents: (chain value: 'end' copy)).
+	self deny: (script numberOfContents: (chain value: 'end')) equals: (script numberOfContents: (chain value: 'and')).
+	table := Dictionary new.
+	other := Dictionary new: 100.
+	1 to: 50 do: [ :each | table at: each asString put: each ].
+	50 to: 1 by: -1 do: [ :each | other at: each asString put: each ].
+	self assert: (script numberOfContents: table) equals: (script numberOfContents: other).
+	other at: '30' put: 31.
+	self deny: (script numberOfContents: table) equals: (script numberOfContents: other)
+]
+
+{ #category : 'tests' }
+TOStateReaderTest >> testRestoreContents [
+	"All that a value holds is put back, with the same objects."
+
+	| script table chain text graph |
+	script := TOImageScript new.
+	text := 'end' copy.
+	chain := (1 to: 20) inject: text into: [ :found :each | each -> found ].
+	table := Dictionary new.
+	table at: 0 put: chain.
+	graph := IdentityDictionary new.
+	script rememberContentsOf: table in: graph.
+	text at: 1 put: $a.
+	chain value value value: 'nothing'.
+	2 to: 100 do: [ :each | table at: each put: each ].
+	graph keysAndValuesDo: [ :object :contents | script restoreContents: contents of: object ].
+	self assert: table size equals: 1.
+	self assert: (table at: 0) identicalTo: chain.
+	self assert: ((1 to: 20) inject: chain into: [ :found :each | found value ]) equals: 'end'
 ]
 
 { #category : 'tests' }

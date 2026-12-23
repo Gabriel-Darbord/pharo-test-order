@@ -406,6 +406,7 @@ TOInvestigation >> snippet [
 
 	^ (TOSnippet order: self finalOrder)
 		  deprecationsAsErrors: run deprecationsAsErrors;
+		  expectsPass: (oracle expected isNotNil and: [ oracle expected isUnexpectedPass ]);
 		  yourself
 ]
 

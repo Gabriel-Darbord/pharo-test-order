@@ -1,7 +1,7 @@
 "
 I say what one culprit left changed in the image, and which of these changes makes the victim fail.
 
-`differences` are all the changes that TOExplainer saw. `deciding` are the ones that decide: when only these are undone, right before the victim, the victim passes. `undone` is the tally of the replays that checked it. When `deciding` is empty, no change that I can undo decides, and the reason is in something else, such as an object that no variable holds, or a file.
+`differences` are all the changes that TOExplainer saw. `deciding` are the ones that decide: when only these are undone, right before the victim, the victim passes. `undone` is the tally of the replays that checked it. When `deciding` is empty, no change that I can undo decides, and the reason is in something else, such as an object that no variable holds, a file, or a part of a value that TOImageScript does not read.
 "
 Class {
 	#name : 'TOExplanation',

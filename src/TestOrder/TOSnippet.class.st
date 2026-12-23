@@ -5,7 +5,9 @@ I write a piece of code that runs the tests of an order, one after the other, in
 
 The earlier tests may fail, as in a normal run. The last test is not protected: when it fails, its failure opens a debugger, or ends the command line with an error. When it passes, the code answers `'passed'`.
 
-The code runs the tests as the command line of Pharo does: all the tests of a suite share their resources, and the resources are reset after the suite. It does not use `TestSuite>>run`, which shuffles the tests.
+The code runs the tests as the command line of Pharo does: it makes the resources of a suite available before the first test, all the tests of the suite share them, and they are reset after the suite. It does not use `TestSuite>>run`, which shuffles the tests.
+
+A class can expect a test to fail, and then the failure to reproduce is that the test passes. With `expectsPass: true`, the code signals a TestFailure when the last test passes, and answers `'passed'` when it fails as its class expects.
 
 The command `st` of Pharo ends a piece of code at each exclamation mark, also inside a comment. So a name in a comment has `%21` in its place.
 "
@@ -14,7 +16,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'order',
-		'deprecationsAsErrors'
+		'deprecationsAsErrors',
+		'expectsPass'
 	],
 	#category : 'TestOrder-Use',
 	#package : 'TestOrder',
@@ -67,11 +70,32 @@ Smalltalk globals at: #NeverRewriteDeprecation ifPresent: [ :never |
 	Deprecation reaction: (Smalltalk globals at: #ErrorAtEndOfCompatibilityPeriodDeprecationReaction); rewriting: never ].'
 ]
 
+{ #category : 'accessing' }
+TOSnippet >> expectsPass: aBoolean [
+	"The class of the victim expects it to fail, and it passed."
+
+	expectsPass := aBoolean
+]
+
 { #category : 'initialization' }
 TOSnippet >> initialize [
 
 	super initialize.
-	deprecationsAsErrors := false
+	deprecationsAsErrors := false.
+	expectsPass := false
+]
+
+{ #category : 'writing' }
+TOSnippet >> lastTestCode [
+	"The text of the failure is the one that TOImageScript>>outcomeOfSnippet:victim:failures: knows."
+
+	^ expectsPass
+		  ifFalse: [ 'each runCaseManaged' ]
+		  ifTrue: [
+				  '
+						"The class of this test expects it to fail. So the failure to look at is that it passes."
+						([ each runCaseManaged. true ] on: Error, TestFailure, Halt, TestSkipped do: [ :ended | ended return: false ])
+							ifTrue: [ TestFailure signal: ''Unexpected pass: the class of this test expects it to fail'' ]' ]
 ]
 
 { #category : 'accessing' }
@@ -95,23 +119,25 @@ TOSnippet >> quoted: aString [
 
 { #category : 'writing' }
 TOSnippet >> runningCode [
-	"Like TOImageScript, build the suite of a class once, and once more for each other instance. A test before the last one may end in each way that TOImageScript>>outcomeFor: knows."
+	"Like TOImageScript, build the suite of a class once, and once more for each other instance, and make the resources ready before the first test. A test before the last one may end in each way that TOImageScript>>outcomeFor: knows."
 
 	^ ') in: [ :suites |
 	suites do: [ :suite |
-		| built cases |
+		| built cases resources |
 		built := Dictionary new.
 		cases := suite collect: [ :row |
 			((built at: { row first. row fifth } ifAbsentPut: [ (Smalltalk globals at: row first asSymbol) buildSuite tests ])
 				select: [ :each | each class name = row second and: [ each selector = row third asSymbol ] ]) at: row fourth ].
+		resources := (cases flatCollect: [ :each | each resources asArray ]) asOrderedCollection removeDuplicates.
+		resources do: [ :each | each isAvailable ifFalse: [ each signalInitializationError ] ].
 		[ CurrentExecutionEnvironment runTestsBy: [
 			cases withIndexDo: [ :each :index |
 				(suite == suites last and: [ index = cases size ])
-					ifTrue: [ each runCaseManaged ]
+					ifTrue: [ runLastTest ]
 					ifFalse: [ [ each runCaseManaged ] on: Error, TestFailure, Halt, TestSkipped do: [ :ended | ended return ] ] ] ] ]
-			ensure: [ (cases flatCollect: [ :each | each resources asArray ]) asSet do: [ :each | each reset ] ] ] ].
+			ensure: [ resources do: [ :each | each reset ] ] ] ].
 ''passed''
-'
+' copyReplaceAll: 'runLastTest' with: self lastTestCode
 ]
 
 { #category : 'accessing' }

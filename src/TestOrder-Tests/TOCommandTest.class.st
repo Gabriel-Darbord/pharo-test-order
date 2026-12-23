@@ -89,6 +89,48 @@ TOCommandTest >> testErrorCleansUpBeforeTheExit [
 ]
 
 { #category : 'tests' }
+TOCommandTest >> testFilesThatCannotBeRead [
+	"A file of the user that is not what it should be: a run that was cut, an image that is a text, a report that is none."
+
+	folder / 'cut.run' writeStreamDo: [ :stream |
+			stream << TORunFormat firstLine.
+			stream
+				lf;
+				<< 'test'.
+			stream
+				tab;
+				<< 'Foo' ].
+	folder / 'text.image' writeStreamDo: [ :stream | stream << 'no image' ].
+	folder / 'text.changes' writeStreamDo: [ :stream | stream << 'no changes' ].
+	(folder / 'reports') ensureCreateDirectory.
+	folder / 'reports' / 'A.xml' writeStreamDo: [ :stream | stream << 'no report' ].
+	{
+		({
+			 'find'.
+			 '--run'.
+			 (self pathOf: 'cut.run') } , self imageOption).
+		{
+			'record'.
+			'--packages'.
+			'Kernel-Tests'.
+			'--run'.
+			(self pathOf: 'new.run').
+			'--image'.
+			(self pathOf: 'text.image') }.
+		({
+			 'import'.
+			 '--reports'.
+			 (self pathOf: 'reports').
+			 '--run'.
+			 (self pathOf: 'new.run') } , self imageOption) }
+		with: #( 'Line 2 of the run cannot be read' 'stopped with the exit code' 'cannot be read: it has no testsuite' )
+		do: [ :arguments :reason |
+				self assert: (self statusOf: arguments) equals: 1.
+				self assert: (self failureText includesSubstring: reason) ].
+	self deny: (folder / 'new.run') exists
+]
+
+{ #category : 'tests' }
 TOCommandTest >> testFind [
 
 	| report |
@@ -252,6 +294,20 @@ TOCommandTest >> testOptionThatNeedsANumber [
 
 	self assert: (self statusOf: #( 'record' '--limit' 'soon' ) , self imageOption) equals: 1.
 	self assert: self failureText equals: 'The option --limit needs a number, not soon'
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testPackagesThatAreNoExpression [
+
+	self
+		assert: (self statusOf: {
+					 'record'.
+					 '--packages'.
+					 'Kernel-(Tests'.
+					 '--run'.
+					 (self pathOf: 'all.run') } , self imageOption)
+		equals: 1.
+	self assert: (self failureText beginsWith: 'The image could not list its tests')
 ]
 
 { #category : 'tests' }
