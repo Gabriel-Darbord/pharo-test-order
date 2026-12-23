@@ -247,15 +247,15 @@ TOPlantedCasesTest >> testResourceIsNewInEachSuite [
 
 { #category : 'tests' }
 TOPlantedCasesTest >> testResourceThatCleansTooEarly [
-	"The resource is ready before the culprit runs, in a replay and in the snippet."
+	   "The resource is ready before the culprit runs, in a replay and in the snippet. Only the victim uses it."
 
-	self
-		investigate: { ('Planted' -> #( 'TOPlantedCleanedTest>>#testLeavesMark' 'TOPlantedCleanedTest>>#testNeedsNoMark' )) }
-		checking: [ :investigation |
-				self assert: investigation finds: #( 'TOPlantedCleanedTest>>#testLeavesMark' ).
-				self
-					assert: investigation
-					explains: #( 'The variable TOPlantedCleanedTest>>Mark: the value "nil" became "''left by a test''"' ) ]
+	   self
+		   investigate: { ('Planted' -> #( 'TOPlantedMarkingTest>>#testLeavesMark' 'TOPlantedCleanedTest>>#testNeedsNoMark' )) }
+		   checking: [ :investigation |
+				   self assert: investigation finds: #( 'TOPlantedMarkingTest>>#testLeavesMark' ).
+				   self
+					   assert: investigation
+					   explains: #( 'The variable TOPlantedCleanedTest>>Mark: the value "nil" became "''left by a test''"' ) ]
 ]
 
 { #category : 'tests' }

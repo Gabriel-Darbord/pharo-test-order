@@ -12,6 +12,6 @@ Class {
 { #category : 'running' }
 TOPlantedCleaningResource >> setUp [
 
-	super setUp.
-	TOPlantedCleanedTest cleanMark
+	   super setUp.
+	   TOPlantedCleanedTest mark: nil
 ]
