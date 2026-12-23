@@ -174,5 +174,6 @@ TOCommand >> writeRunOf: aRecorder to: anOutputFile from: aRun [
 			self print: ('{1}: {2}' format: {
 						 (aRun resultOf: each) outcome.
 						 each name }) ].
-	aRun isInterrupted ifTrue: [ self context exitFailure: 'The run did not come to its end: ' , aRun interruption ]
+	aRun isInterrupted ifTrue: [ self context exitFailure: 'The run did not come to its end: ' , aRun interruption ].
+	aRun order tests ifEmpty: [ self context exitFailure: 'The run has no test' ]
 ]

@@ -11,15 +11,21 @@ Class {
 	#tag : 'Record'
 }
 
-{ #category : 'running' }
-TOThisImage >> list: requestLines [
+{ #category : 'private' }
+TOThisImage >> answersTo: requestLines from: aBlock [
 
 	^ self withFolder: [ :folder |
 			  | script |
 			  script := TOImageScript new.
 			  folder / 'request.txt' writeStreamDo: [ :stream | requestLines do: [ :each | script write: each on: stream ] ].
-			  script listTests: (folder / 'request.txt') fullName to: (folder / 'list.txt') fullName.
-			  script linesIn: folder / 'list.txt' ]
+			  aBlock value: (folder / 'request.txt') fullName value: (folder / 'answers.txt') fullName.
+			  script linesIn: folder / 'answers.txt' ]
+]
+
+{ #category : 'running' }
+TOThisImage >> list: requestLines [
+
+	^ self answersTo: requestLines from: [ :request :answers | TOImageScript new listTests: request to: answers ]
 ]
 
 { #category : 'running' }
@@ -29,6 +35,12 @@ TOThisImage >> logOf: aPlan [
 			  folder / 'plan.txt' writeStreamDo: [ :stream | aPlan writeOn: stream ].
 			  TOImageScript new runPlan: (folder / 'plan.txt') fullName log: (folder / 'log.txt') fullName.
 			  TOLog order: aPlan order readFrom: folder / 'log.txt' ]
+]
+
+{ #category : 'running' }
+TOThisImage >> textsOfFailures: requestLines [
+
+	^ self answersTo: requestLines from: [ :request :answers | TOImageScript new writeTextsOfFailures: request to: answers ]
 ]
 
 { #category : 'private' }

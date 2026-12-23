@@ -67,8 +67,9 @@ TOReportTest >> testFailsAloneInAnotherWay [
 
 	| text |
 	text := self reportWhere: [ :names | names ifEmpty: [ #otherFailure ] ifNotEmpty: [ #sameFailure ] ].
-	self assert: text lines first equals: '# `B>>#testVictim` fails without any other test'.
-	self assert: (text includesSubstring: 'it fails in another way than with the whole list')
+	self assert: text lines first equals: '# `B>>#testVictim` fails after other tests, but the list is not confirmed'.
+	self assert: (text includesSubstring: 'The victim alone fails too, in another way.').
+	self assert: text hasLine: '- The victim alone: it failed in another way 2 of 2 times.'
 ]
 
 { #category : 'tests' }
@@ -84,7 +85,7 @@ TOReportTest >> testFound [
 	self assert: text hasLine: 'The victim fails when `A>>#test2` runs before it.'.
 	self assert: text hasLine: '- `B>>#testVictim` (the victim)'.
 	self assert: text hasLine: '## Tests that hide the failure'.
-	self assert: text hasLine: '- `A>>#test1`, right before the victim'.
+	self assert: text hasLine: '- `A>>#test1`, right before the victim: the victim passed 2 of 2 times'.
 	self assert: text hasLine: '```smalltalk'
 ]
 
@@ -153,4 +154,26 @@ TOReportTest >> testUnstable [
 				        ifFalse: [ #passes ] ].
 	self assert: text lines first equals: '# `B>>#testVictim` does not always give the same result'.
 	self assert: (text includesSubstring: '1 of 2 times')
+]
+
+{ #category : 'tests' }
+TOReportTest >> testUnstableHider [
+	"The report must not say that test1 hides the failure."
+
+	| count text |
+	count := 0.
+	text := self reportWhere: [ :names |
+			        (names includes: 'A>>#test2')
+				        ifFalse: [ #passes ]
+				        ifTrue: [
+						        (names indexOf: 'A>>#test1') > 1
+							        ifFalse: [ #sameFailure ]
+							        ifTrue: [
+									        count := count + 1.
+									        count odd
+										        ifTrue: [ #passes ]
+										        ifFalse: [ #sameFailure ] ] ] ].
+	self assert: text lines first equals: '# `B>>#testVictim` fails after other tests'.
+	self deny: (text includesSubstring: 'With one of these added to the list, the victim passes').
+	self assert: (text includesSubstring: 'the victim failed in the same way 1 of 2 times, passed 1 of 2 times')
 ]

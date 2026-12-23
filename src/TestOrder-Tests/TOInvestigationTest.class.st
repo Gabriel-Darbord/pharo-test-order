@@ -35,6 +35,12 @@ TOInvestigationTest >> order [
 			  ('Three' -> #( 'D>>#test6' 'D>>#testVictim' 'D>>#test7' )) }
 ]
 
+{ #category : 'private' }
+TOInvestigationTest >> placesOf: hiders [
+
+	^ hiders collect: [ :each | each place -> (self namesOf: each tests) ] as: Array
+]
+
 { #category : 'tests' }
 TOInvestigationTest >> testAnotherFailureIsNoReproduction [
 	"test2 alone makes the victim fail in another way. The search must not follow it."
@@ -88,9 +94,10 @@ TOInvestigationTest >> testHiderAfterTheVictimIsFound [
 				                 ifTrue: [ #sameFailure ]
 				                 ifFalse: [ #passes ] ].
 	self assert: investigation finds: #( 'D>>#test6' ).
-	self assert: (investigation hiders collect: [ :each | each key -> (self namesOf: each value) ] as: Array) equals: {
+	self assert: (self placesOf: investigation hiders) equals: {
 			('before the list' -> #( 'D>>#test7' )).
 			('right before the victim' -> #( 'D>>#test7' )) }.
+	investigation hiders do: [ :each | self assert: each tally size equals: 4 ].
 	self assert: investigation hasAllHiders
 ]
 
@@ -104,9 +111,7 @@ TOInvestigationTest >> testHiderInAnotherSuite [
 				                 ifTrue: [ #sameFailure ]
 				                 ifFalse: [ #passes ] ].
 	self assert: investigation finds: #( 'C>>#test4' ).
-	self
-		assert: (investigation hiders collect: [ :each | each key -> (self namesOf: each value) ] as: Array)
-		equals: { ('right before the victim' -> #( 'A>>#test1' )) }.
+	self assert: (self placesOf: investigation hiders) equals: { ('right before the victim' -> #( 'A>>#test1' )) }.
 	self assert: investigation hasAllHiders
 ]
 
@@ -127,6 +132,30 @@ TOInvestigationTest >> testHiderLimit [
 	self assert: investigation finds: #( 'A>>#test1' ).
 	self assert: investigation hiders size equals: 2.
 	self deny: investigation hasAllHiders
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testHiderThatIsNotStable [
+	"With test4 before the list, the victim passes and fails in turn. One run that passes does not show that test4 hides the failure."
+
+	| count investigation |
+	count := 0.
+	investigation := self investigate: [ :names |
+			                 (names includes: 'A>>#test1')
+				                 ifFalse: [ #passes ]
+				                 ifTrue: [
+						                 (names indexOf: 'C>>#test4') = 1
+							                 ifFalse: [ #sameFailure ]
+							                 ifTrue: [
+									                 count := count + 1.
+									                 count odd
+										                 ifTrue: [ #passes ]
+										                 ifFalse: [ #sameFailure ] ] ] ].
+	self assert: investigation finds: #( 'A>>#test1' ).
+	self assertEmpty: investigation hiders.
+	self assert: investigation unstableHiders size equals: 1.
+	self assert: (investigation unstableHiders first tests anySatisfy: [ :each | each name = 'C>>#test4' ]).
+	self assert: (investigation unstableHiders first tally countOf: #passes) equals: 2
 ]
 
 { #category : 'tests' }
@@ -214,6 +243,34 @@ TOInvestigationTest >> testUnstableFromTheStart [
 ]
 
 { #category : 'tests' }
+TOInvestigationTest >> testUnstableHidersHaveALimit [
+	"Each test that is added makes the victim pass and fail in turn. The search must end before it tried them all."
+
+	| count investigation |
+	count := 0.
+	investigation := TOInvestigation run: (TORun order: self order) victim: 'D>>#testVictim' oracle: (TOModelOracle rule: [ :names |
+				                  (names includes: 'A>>#test1')
+					                  ifFalse: [ #passes ]
+					                  ifTrue: [
+							                  (#( 1 6 ) includes: names size)
+								                  ifTrue: [ #sameFailure ]
+								                  ifFalse: [
+										                  count := count + 1.
+										                  count odd
+											                  ifTrue: [ #passes ]
+											                  ifFalse: [ #sameFailure ] ] ] ]).
+	investigation
+		repeats: 2;
+		hiderLimit: 1;
+		explains: false;
+		investigate.
+	self assert: investigation finds: #( 'A>>#test1' ).
+	self assertEmpty: investigation hiders.
+	self assert: investigation unstableHiders size equals: 2.
+	self deny: investigation hasAllHiders
+]
+
+{ #category : 'tests' }
 TOInvestigationTest >> testUnstableShortList [
 	"The whole list always fails, but the culprit alone only now and then. The search sees the first run of each list, and the repeated runs show the truth."
 
@@ -259,11 +316,30 @@ TOInvestigationTest >> testVictimFailsAlone [
 
 { #category : 'tests' }
 TOInvestigationTest >> testVictimFailsAloneInAnotherWay [
-	"The victim never passes, so no list of tests can be the reason of its failure."
+	"Any other test changes how the victim fails, and it never passes. So nothing shows that the test in the list is needed."
 
 	| investigation |
 	investigation := self investigate: [ :names | names ifEmpty: [ #otherFailure ] ifNotEmpty: [ #sameFailure ] ].
-	self assert: investigation status equals: #failsAlone
+	self assert: investigation status equals: #notConfirmed.
+	self assert: investigation culprits size equals: 1
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testVictimFailsInAnotherWayWithoutTheOthers [
+	"test1 repairs what makes the victim fail alone, and test4 breaks it in the way of the run."
+
+	| investigation |
+	investigation := self investigate: [ :names |
+			                 (names includes: 'A>>#test1')
+				                 ifFalse: [ #otherFailure ]
+				                 ifTrue: [
+						                 (names includes: 'C>>#test4')
+							                 ifTrue: [ #sameFailure ]
+							                 ifFalse: [ #passes ] ] ].
+	self assert: investigation status equals: #notConfirmed.
+	self assert: (self namesOf: investigation culprits) equals: #( 'A>>#test1' 'C>>#test4' ).
+	self deny: investigation leftOut first isAlwaysPass.
+	self assert: investigation leftOut second isAlwaysPass
 ]
 
 { #category : 'tests' }

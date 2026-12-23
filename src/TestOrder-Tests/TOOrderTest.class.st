@@ -82,6 +82,29 @@ TOOrderTest >> testNamesOfTests [
 ]
 
 { #category : 'tests' }
+TOOrderTest >> testOneTestInTwoPlaces [
+	"A place is known by its object, so each place has its own."
+
+	| suite test order |
+	test := TOTest named: 'A>>#testOne'.
+	suite := (TOSuite named: 'First' tests: {
+				          test.
+				          (TOTest named: 'B>>#testOne').
+				          test })
+		         seed: 5;
+		         yourself.
+	order := TOOrder suites: {
+			         suite.
+			         suite }.
+	self assert: order tests asIdentitySet size equals: 6.
+	self assert: order tests first identicalTo: test.
+	self
+		assert: (self namesOf: (order without: { test }) tests)
+		equals: #( 'B>>#testOne' 'A>>#testOne' 'A>>#testOne' 'B>>#testOne' 'A>>#testOne' ).
+	self assert: order suites second seed equals: 5
+]
+
+{ #category : 'tests' }
 TOOrderTest >> testSeedStaysWithTheSuite [
 
 	| suite |

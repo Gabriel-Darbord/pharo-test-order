@@ -19,7 +19,9 @@ A plan is a text file. Each line is a list of fields separated by tabs, and the 
 	test	number	builder class	class	selector	index
 	do	action	argument ...
 
-The log uses the same form: `begin` and `end` lines around each test, `missing` for a test that the image has not, `failure` lines at the end, and `done` when the plan came to its end. The source of a failed statement is read after the last test, because reading can change what later tests see.
+The log uses the same form: `begin` and `end` lines around each test, a `failed` line before the `end` of a test that failed, `missing` for a test that the image has not, `failure` lines at the end, and `done` when the plan came to its end.
+
+The source of a failed statement is read after the last test, because reading can change what later tests see. So a `failed` line has only the places in the compiled methods, and the `failure` line has the text. When a run is stopped before its end, `writeTextsOfFailures:to:` finds the text from the places, in another copy.
 "
 Class {
 	#name : 'TOImageScript',
@@ -49,6 +51,22 @@ TOImageScript >> behaviorNamed: aName [
 	^ (class ~~ nil and: [ aName endsWith: ' class' ])
 		  ifTrue: [ class class ]
 		  ifFalse: [ class ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> blocksOf: aCompiledCode [
+	"Answer the blocks and the blocks inside them. Their order is the same in each copy of the image."
+
+	| blocks |
+	blocks := OrderedCollection new.
+	aCompiledCode innerCompiledBlocksDo: [ :each |
+			| block |
+			block := (each isKindOf: BlockClosure)
+				         ifTrue: [ each compiledBlock ]
+				         ifFalse: [ each ].
+			blocks add: block.
+			blocks addAll: (self blocksOf: block) ].
+	^ blocks
 ]
 
 { #category : 'running' }
@@ -421,6 +439,19 @@ TOImageScript >> logBreak: anError on: aStream [
 		on: aStream
 ]
 
+{ #category : 'failures' }
+TOImageScript >> logPlacesOf: aFailure on: aStream [
+	"What textOfFrame: would read now is read later. Until then, tell where in its bytecodes each method was."
+
+	self
+		log: {
+				'failed'.
+				aFailure first.
+				aFailure second.
+				aFailure fourth } , (aFailure third collect: [ :each | self placeOf: each ])
+		on: aStream
+]
+
 { #category : 'running' }
 TOImageScript >> logSystemOn: aStream [
 
@@ -488,11 +519,15 @@ TOImageScript >> outcomeOf: aTestCase number: aNumber failures: failures [
 ]
 
 { #category : 'snippets' }
-TOImageScript >> outcomeOfSnippet: aSource victim: aVictim failures: failures [
+TOImageScript >> outcomeOfSnippet: aPath victim: aVictim failures: failures [
+	"Read the file as the command st of Pharo reads it. The compiler alone takes some code that this command does not."
 
 	| outcome |
 	outcome := 'passed'.
-	[ Smalltalk compiler evaluate: aSource ]
+	[
+		(CodeImporter fileStream: aPath asFileReference readStream)
+			parseChunks;
+			evaluate ]
 		on: Exception
 		do: [ :exception |
 				(self outcomeFor: exception) ifNil: [ exception pass ] ifNotNil: [ :found |
@@ -520,6 +555,17 @@ TOImageScript >> packagesMatching: patterns [
 						regex := pattern asRegex.
 						Object packageOrganizer packageNames do: [ :each | (regex matches: each) ifTrue: [ names add: each ] ] ] ].
 	^ names asArray
+]
+
+{ #category : 'failures' }
+TOImageScript >> placeOf: aContext [
+	"Answer the method, its size, which of its blocks was running or 0, and the position in the bytecodes. No source is read for this."
+
+	^ ' ' join: {
+			  aContext homeMethod printString.
+			  aContext homeMethod size asString.
+			  ((self blocksOf: aContext homeMethod) identityIndexOf: aContext method) asString.
+			  aContext executedPC asString }
 ]
 
 { #category : 'listing' }
@@ -639,6 +685,7 @@ TOImageScript >> restoreVariable: kept [
 
 { #category : 'running' }
 TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures [
+	"The place of a failure is written at once, for a run that does not come to its end."
 
 	| start outcome |
 	self
@@ -648,6 +695,7 @@ TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures 
 		on: aStream.
 	start := Time millisecondClockValue.
 	outcome := self outcomeOf: aTestCase number: aNumber failures: failures.
+	(failures isNotEmpty and: [ failures last first = aNumber ]) ifTrue: [ self logPlacesOf: failures last on: aStream ].
 	self
 		log: {
 				'end'.
@@ -659,12 +707,14 @@ TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures 
 
 { #category : 'running' }
 TOImageScript >> runPlan: planPath log: logPath [
+	"An error outside of the tests ends the run, but not the image, so the failures until then can still be told."
 
-	| log lines failures memory |
+	| log lines failures memory isBroken |
 	lines := self linesIn: planPath.
 	log := self writeStreamOn: logPath.
 	failures := OrderedCollection new.
 	memory := OrderedCollection new.
+	isBroken := false.
 	self logSystemOn: log.
 	[
 		self treatingDeprecationsAsErrors: (lines anySatisfy: [ :each | each first = 'deprecations as errors' ]) during: [
@@ -673,11 +723,13 @@ TOImageScript >> runPlan: planPath log: logPath [
 							runSuite: each
 							log: log
 							failures: failures
-							memory: memory ] ].
-		failures do: [ :each | self writeFailure: each on: log ].
-		self log: #( 'done' ) on: log ]
+							memory: memory ] ] ]
 		on: Error
-		do: [ :error | self logBreak: error on: log ].
+		do: [ :error |
+				isBroken := true.
+				self logBreak: error on: log ].
+	failures do: [ :each | self writeFailure: each on: log ].
+	isBroken ifFalse: [ self log: #( 'done' ) on: log ].
 	log close
 ]
 
@@ -690,7 +742,7 @@ TOImageScript >> runSnippet: aPath victim: aVictim log: logPath [
 	failures := OrderedCollection new.
 	self logSystemOn: log.
 	[
-		outcome := self outcomeOfSnippet: aPath asFileReference contents victim: aVictim failures: failures.
+		outcome := self outcomeOfSnippet: aPath victim: aVictim failures: failures.
 		self
 			log: {
 					'end'.
@@ -801,13 +853,18 @@ TOImageScript >> textOf: anException [
 ]
 
 { #category : 'failures' }
+TOImageScript >> textOfCode: aCompiledCode in: aMethod pc: anInteger [
+
+	^ ': ' join: {
+			  aMethod printString.
+			  (self textOfNode: (aCompiledCode sourceNodeForPC: anInteger)) }
+]
+
+{ #category : 'failures' }
 TOImageScript >> textOfFrame: aContext [
 	"Answer the method and the send that was running, on one line."
 
-	^ [
-		  ': ' join: {
-				  aContext homeMethod printString.
-				  (self textOfNode: aContext sourceNodeExecuted) } ]
+	^ [ self textOfCode: aContext method in: aContext homeMethod pc: aContext executedPC ]
 		  on: Error
 		  do: [ :error |
 				  ' at ' join: {
@@ -830,6 +887,25 @@ TOImageScript >> textOfNode: aNode [
 						  text.
 						  (alike count: [ :each | each stop <= aNode stop ]).
 						  alike size } ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> textOfPlace: aPlace [
+	"Answer for a place what textOfFrame: answered for its frame, or an empty text when the method here is not the one that ran."
+
+	| parts method numbers |
+	parts := aPlace splitOn: Character space.
+	numbers := (parts last: 3) collect: [ :each | each asInteger ].
+	method := self methodNamed: (' ' join: (parts allButLast: 3)).
+	^ (method == nil or: [ method size ~= numbers first ])
+		  ifTrue: [ '' ]
+		  ifFalse: [
+				  self
+					  textOfCode: (numbers second = 0
+							   ifTrue: [ method ]
+							   ifFalse: [ (self blocksOf: method) at: numbers second ])
+					  in: method
+					  pc: numbers third ]
 ]
 
 { #category : 'state' }
@@ -1066,6 +1142,30 @@ TOImageScript >> writeStreamOn: aPath [
 
 	aPath asFileReference ensureDelete.
 	^ aPath asFileReference writeStream
+]
+
+{ #category : 'failures' }
+TOImageScript >> writeTextsOfFailures: requestPath to: answerPath [
+	"Each line of the request has the number of a failure and its places, the innermost first. Answer the number and the text, which is empty when one of the places has none."
+
+	| stream |
+	stream := self writeStreamOn: answerPath.
+	(self linesIn: requestPath) do: [ :each |
+			| texts |
+			texts := (each allButFirst: 2) collect: [ :place |
+					         [ self textOfPlace: place ]
+						         on: Error
+						         do: [ :error | '' ] ].
+			self
+				write: {
+						'failure'.
+						each second.
+						((texts includes: '')
+							 ifTrue: [ '' ]
+							 ifFalse: [ ' < ' join: texts ]) }
+				on: stream ].
+	self write: #( 'done' ) on: stream.
+	stream close
 ]
 
 { #category : 'state' }

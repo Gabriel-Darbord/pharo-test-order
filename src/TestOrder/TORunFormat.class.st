@@ -28,6 +28,13 @@ Class {
 	#tag : 'Orders'
 }
 
+{ #category : 'accessing' }
+TORunFormat class >> firstLine [
+	"The name of the format and its version."
+
+	^ String tab join: #( 'test-order-run' '1' )
+]
+
 { #category : 'instance creation' }
 TORunFormat class >> on: aStream [
 
@@ -61,7 +68,7 @@ TORunFormat >> read [
 { #category : 'reading' }
 TORunFormat >> readHeader [
 
-	self nextFields = #( 'test-order-run' '1' ) ifFalse: [
+	stream nextLine = self class firstLine ifFalse: [
 		TOError signal: 'This is no run written by TestOrder: its first line is not "test-order-run 1"' ]
 ]
 
@@ -124,7 +131,9 @@ TORunFormat >> testFrom: fields in: aRun [
 { #category : 'writing' }
 TORunFormat >> write: aRun [
 
-	self writeLine: #( 'test-order-run' 1 ).
+	stream
+		<< self class firstLine;
+		lf.
 	self write: 'origin' text: aRun origin.
 	self write: 'image' text: aRun imageVersion.
 	self write: 'vm' text: aRun vmVersion.

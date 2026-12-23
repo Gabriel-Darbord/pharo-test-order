@@ -2,6 +2,8 @@
 I read what TOImageScript wrote while it ran a plan, also when the run stopped before its end: then I know which test was running.
 
 	(TOLog order: anOrder readFrom: 'log.txt' asFileReference) resultOf: anOrder victim
+
+A run that stopped has no texts of the statements that failed. `failuresWithoutText` answers what to ask a fresh image, and `readTexts:` reads its answer.
 "
 Class {
 	#name : 'TOLog',
@@ -20,7 +22,8 @@ Class {
 		'state',
 		'exitCode',
 		'output',
-		'begun'
+		'begun',
+		'places'
 	],
 	#category : 'TestOrder-Replay',
 	#package : 'TestOrder',
@@ -67,6 +70,18 @@ TOLog >> brokenText [
 ]
 
 { #category : 'accessing' }
+TOLog >> failuresWithoutText [
+	"A run that is stopped tells where a test failed, but not the text of the statement. Answer a request for these texts: see TOImageScript>>writeTextsOfFailures:to:."
+
+	^ places keys sorted
+		  select: [ :each | (places at: each) size > 2 and: [ (results includesKey: each) and: [ (results at: each) hasDetails not ] ] ]
+		  thenCollect: [ :each |
+				  {
+					  'failure'.
+					  each } , ((places at: each) allButFirst: 2) ]
+]
+
+{ #category : 'accessing' }
 TOLog >> imageVersion [
 
 	^ imageVersion
@@ -77,6 +92,7 @@ TOLog >> initialize [
 
 	super initialize.
 	results := Dictionary new.
+	places := Dictionary new.
 	missing := Set new.
 	begun := Set new.
 	resources := OrderedCollection new.
@@ -126,6 +142,20 @@ TOLog >> output [
 	^ output
 ]
 
+{ #category : 'private' }
+TOLog >> putFailure: aNumber exceptionName: anExceptionName assertion: anAssertion messageText: aText [
+
+	| result |
+	result := results at: aNumber.
+	results at: aNumber put: ((TOResult
+			  outcome: result outcome
+			  exceptionName: anExceptionName
+			  assertion: anAssertion
+			  messageText: aText)
+			 milliseconds: result milliseconds;
+			 yourself)
+]
+
 { #category : 'reading' }
 TOLog >> read: aFileReference [
 	"A line that has no end was cut when the run was stopped, so its fields can be missing."
@@ -135,18 +165,30 @@ TOLog >> read: aFileReference [
 ]
 
 { #category : 'reading' }
+TOLog >> readEnd: fields [
+	"The line about the failure came before this one. The statement that failed comes at the end of the log."
+
+	| number failure |
+	number := fields second asInteger.
+	failure := places at: number ifAbsent: [ #( '' '' ) ].
+	runningNumber := nil.
+	results at: number put: ((TOResult
+			  outcome: fields third
+			  exceptionName: failure first
+			  assertion: ''
+			  messageText: failure second)
+			 milliseconds: fields fourth asInteger;
+			 yourself)
+]
+
+{ #category : 'reading' }
 TOLog >> readFailure: fields [
 
-	| number result |
-	number := fields second asInteger.
-	result := results at: number.
-	results at: number put: ((TOResult
-			  outcome: result outcome
-			  exceptionName: fields third
-			  assertion: fields fourth
-			  messageText: fields fifth)
-			 milliseconds: result milliseconds;
-			 yourself)
+	self
+		putFailure: fields second asInteger
+		exceptionName: fields third
+		assertion: fields fourth
+		messageText: fields fifth
 ]
 
 { #category : 'reading' }
@@ -164,12 +206,23 @@ TOLog >> readLine: fields [
 			begun add: runningNumber ].
 	word = 'missing' ifTrue: [ missing add: fields second asInteger ].
 	word = 'broken' ifTrue: [ brokenText := fields second ].
-	(word = 'end' and: [ fields size = 4 ]) ifTrue: [
-			runningNumber := nil.
-			results at: fields second asInteger put: ((TOResult outcome: fields third)
-					 milliseconds: fields fourth asInteger;
-					 yourself) ].
+	word = 'failed' ifTrue: [ places at: fields second asInteger put: (fields allButFirst: 2) ].
+	(word = 'end' and: [ fields size = 4 ]) ifTrue: [ self readEnd: fields ].
 	(word = 'failure' and: [ fields size = 5 ]) ifTrue: [ self readFailure: fields ]
+]
+
+{ #category : 'reading' }
+TOLog >> readTexts: lines [
+	"Read the answers to the request that failuresWithoutText makes."
+
+	lines select: [ :each | each first = 'failure' ] thenDo: [ :each |
+			| number |
+			number := each second asInteger.
+			self
+				putFailure: number
+				exceptionName: (places at: number) first
+				assertion: each third
+				messageText: (places at: number) second ]
 ]
 
 { #category : 'private' }

@@ -41,7 +41,7 @@ TORun class >> order: anOrder [
 TORun class >> outputAt: aFileReference [
 	"Answer the file for a run. It replaces only the file of another run."
 
-	^ TOOutputFile at: aFileReference mark: 'test-order-run'
+	^ TOOutputFile at: aFileReference line: 1 is: TORunFormat firstLine
 ]
 
 { #category : 'instance creation' }

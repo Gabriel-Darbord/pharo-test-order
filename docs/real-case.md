@@ -17,8 +17,6 @@ The issue names four builds of pull requests that failed. Their consoles and
 their JUnit reports give the exact order of all the packages and all the tests.
 Tests that the image of build 319 does not have were left out: at most 37 tests
 of a run, and none before the victim.
-One package, `System-Object Events-Tests`, has no report in any of the four
-builds. It runs after the victim, so it does not change the answers.
 
 The victim alone passes. Each of the four orders, up to the victim, makes it
 fail in the same way, each time that it is replayed. So the failure can be seen

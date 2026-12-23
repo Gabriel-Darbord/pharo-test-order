@@ -8,6 +8,10 @@ I make a run: from packages, a suite or an order that I run, or from what a buil
 I ask the image for the order in which its own command line runs the tests, because this order is not the same in all versions of Pharo. With the reports of a build, the order is the one of the reports. A build can lose a report: `packagesWithoutReport` answers the names of these packages, and the image gives the order of their tests.
 
 `missing` answers the names of the packages and the tests that the run had and the image has not: a build may run other code than the image.
+
+A copy of the image asks the class of a test to build it again. So for each test of a suite I look for the one that its class builds and that holds the same: see TOComparison. When there is none, I signal an error and run nothing.
+
+A run that is stopped keeps the tests that began, and their failures. I ask another copy of the image for the text of the statements that failed.
 "
 Class {
 	#name : 'TORecorder',
@@ -86,6 +90,25 @@ TORecorder >> missing [
 	^ missing asArray
 ]
 
+{ #category : 'private' }
+TORecorder >> orderOf: suites as: names [
+	"Answer the suites in the order of these names. A name without a suite is the one of a package that the image has not. When a package ran twice, the report of the last time took the place of the first one. So the suite with the results is the last one, and the others are copies without results."
+
+	| known done last |
+	known := Dictionary new.
+	suites do: [ :each | known at: each name put: each ].
+	done := Set new.
+	last := names reversed select: [ :each | known includesKey: each ] thenCollect: [ :each |
+			        | suite |
+			        suite := known at: each.
+			        (done includes: each)
+				        ifTrue: [ suite withTests: (suite tests collect: [ :test | test copy ]) ]
+				        ifFalse: [
+						        done add: each.
+						        suite ] ].
+	^ TOOrder suites: last reversed
+]
+
 { #category : 'recording' }
 TORecorder >> orderOfPackages: names [
 
@@ -114,7 +137,7 @@ TORecorder >> packagesWithoutReport [
 
 { #category : 'private' }
 TORecorder >> placesOf: aTestCase among: cases [
-	"Answer the places of the test among those that its class builds for the same selector. A copy can only run what the class builds, so another test must not be recorded in the place of this one."
+	"Answer the places of the test among those that its class builds for the same selector. A copy can only run what the class builds, so another test must not be recorded in the place of this one. The name does not tell: two parameters can print the same text."
 
 	| alike places |
 	alike := cases
@@ -123,11 +146,21 @@ TORecorder >> placesOf: aTestCase among: cases [
 					          aTestCase selector })
 		         ifAbsent: [ #(  ) ].
 	places := (1 to: alike size) select: [ :each | (alike at: each) nameForReport = aTestCase nameForReport ].
+	places ifEmpty: [ self signalNoPlaceFor: aTestCase because: 'does not build this test' ].
+	places := places select: [ :each | TOComparison new is: (alike at: each) sameAs: aTestCase ].
 	places ifEmpty: [
-			TOError signal: ('The suite of the class {1} does not build the test {2}, so no copy of the image can run it' format: {
-						 aTestCase class name.
-						 aTestCase nameForReport }) ].
+		self signalNoPlaceFor: aTestCase because: 'builds a test with this name, but the two do not hold the same objects' ].
 	^ places
+]
+
+{ #category : 'private' }
+TORecorder >> readFailuresOf: aLog [
+	"A run that is stopped has no time to tell which statements failed. A fresh image says it from their places. The run counts more than these texts, so it stays when they cannot be read."
+
+	aLog failuresWithoutText ifNotEmpty: [ :request |
+			[ aLog readTexts: (runner textsOfFailures: request) ]
+				on: TOError
+				do: [ :error | error return ] ]
 ]
 
 { #category : 'recording' }
@@ -140,7 +173,10 @@ TORecorder >> runFromConsole: aConsoleReader reports: aJUnitReader [
 { #category : 'private' }
 TORecorder >> runFromPackages: names seed: aSeed [
 
-	^ (self runListedBy: (self linesOfPackages: names))
+	| run |
+	run := self runListedBy: (self linesOfPackages: names asOrderedCollection removeDuplicates).
+	^ run
+		  order: (self orderOf: run order suites as: names);
 		  origin: 'the packages of a console, with the seed ' , aSeed asString;
 		  yourself
 ]
@@ -148,11 +184,12 @@ TORecorder >> runFromPackages: names seed: aSeed [
 { #category : 'private' }
 TORecorder >> runFromPackages: names seed: aSeed reports: aJUnitReader [
 
-	| reported others run |
+	| once reported others run |
 	seed := aSeed.
 	aJUnitReader ifNil: [ ^ self runFromPackages: names seed: aSeed ].
-	reported := names select: [ :each | aJUnitReader hasReportOf: each ].
-	packagesWithoutReport := names copyWithoutAll: reported.
+	once := names asOrderedCollection removeDuplicates asArray.
+	reported := once select: [ :each | aJUnitReader hasReportOf: each ].
+	packagesWithoutReport := once copyWithoutAll: reported.
 	others := packagesWithoutReport
 		          ifEmpty: [ #(  ) ]
 		          ifNotEmpty: [ (self runListedBy: (self linesOfPackages: packagesWithoutReport)) order suites ].
@@ -162,7 +199,7 @@ TORecorder >> runFromPackages: names seed: aSeed reports: aJUnitReader [
 		with: (reported flatCollect: [ :each | aJUnitReader testsOf: each ])
 		do: [ :test :known | test ifNotNil: [ run resultOf: test put: known third ] ].
 	^ run
-		  order: (TOOrder suites: (run order suites , others sorted: [ :each | names indexOf: each name ] ascending));
+		  order: (self orderOf: run order suites , others as: names);
 		  origin: (self originOfReportsWithSeed: aSeed);
 		  yourself
 ]
@@ -219,6 +256,7 @@ TORecorder >> runOrder: anOrder [
 			        deprecationsAsErrors: deprecationsAsErrors;
 			        yourself).
 	missing addAll: (log missingTests collect: [ :each | each name ]).
+	self readFailuresOf: log.
 	run := log asRun.
 	(run isInterrupted and: [ run order suites isEmpty ]) ifTrue: [ TOError signal: 'No test ran: ' , run interruption ].
 	^ run
@@ -264,22 +302,35 @@ TORecorder >> seedLines [
 ]
 
 { #category : 'private' }
+TORecorder >> signalNoPlaceFor: aTestCase because: aString [
+
+	TOError signal: ('No copy of the image can run {2}: the suite of the class {1} {3}' format: {
+				 aTestCase class name.
+				 aTestCase nameForReport.
+				 aString })
+]
+
+{ #category : 'private' }
 TORecorder >> testsOfCases: cases [
-	"Two parameters can have the same text. Then the tests with this name take their places in turn."
+	"A class can build the same test several times. Then these tests take their places in turn."
 
 	| script built counts |
 	script := TOImageScript new.
 	built := Dictionary new.
 	counts := Bag new.
 	^ cases collect: [ :case |
-			  | className places |
+			  | className places key |
 			  className := case class name.
 			  places := self placesOf: case among: (built at: className ifAbsentPut: [ script casesBuiltBy: className ]).
-			  counts add: className -> case nameForReport.
+			  key := {
+				         className.
+				         case selector.
+				         places first }.
+			  counts add: key.
 			  TOTest
 				  builderName: className
 				  className: className
 				  selector: case selector
-				  index: (places at: (counts occurrencesOf: className -> case nameForReport) - 1 \\ places size + 1)
+				  index: (places at: (counts occurrencesOf: key) - 1 \\ places size + 1)
 				  label: case nameForReport ]
 ]

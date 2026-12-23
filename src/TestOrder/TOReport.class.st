@@ -30,7 +30,14 @@ TOReport class >> on: anInvestigation [
 TOReport class >> outputAt: aFileReference [
 	"Answer the file for a report. It replaces only the file of another report."
 
-	^ TOOutputFile at: aFileReference mark: 'TestOrder wrote this report.'
+	^ TOOutputFile at: aFileReference line: 3 is: self thirdLine
+]
+
+{ #category : 'files' }
+TOReport class >> thirdLine [
+	"The first line is the title, and the second one is empty."
+
+	^ 'TestOrder wrote this report.'
 ]
 
 { #category : 'private' }
@@ -39,23 +46,13 @@ TOReport >> answer [
 	| status |
 	status := investigation status.
 	status = #found ifTrue: [ ^ self answerWhenFound ].
-	status = #notConfirmed ifTrue: [
-		^ 'The list below makes the victim fail each time. But without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that each of these tests is needed, and TestOrder stops here.' ].
-	status = #failsAlone ifTrue: [ ^ self answerWhenAlone ].
+	status = #notConfirmed ifTrue: [ ^ self answerWhenNotConfirmed ].
+	status = #failsAlone ifTrue: [
+		^ 'No earlier test is needed: the victim fails in the same way in a fresh copy of the image, without any other test.' ].
 	status = #notReproduced ifTrue: [ ^ self answerWhenNotReproduced ].
 	status = #unstable ifTrue: [
 		^ 'The same list of tests gave different results. Time or processes decide, and not only the order of the tests. TestOrder cannot explain such a failure, and stops here.' ].
 	^ 'The runs did not come to the end of the victim: ' , investigation brokenReason
-]
-
-{ #category : 'private' }
-TOReport >> answerWhenAlone [
-
-	^ 'No earlier test is needed: the victim fails in a fresh copy of the image, without any other test.'
-	  , (investigation alone isAlwaysReproduction
-			   ifTrue: [ '' ]
-			   ifFalse: [
-				   ' Alone, it fails in another way than with the whole list. TestOrder looks for tests without which the victim passes, and there are none.' ])
 ]
 
 { #category : 'private' }
@@ -71,6 +68,15 @@ TOReport >> answerWhenFound [
 ]
 
 { #category : 'private' }
+TOReport >> answerWhenNotConfirmed [
+
+	^ 'The list below makes the victim fail each time. But without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that each of these tests is needed, and TestOrder stops here.'
+	  , (investigation alone isAlwaysPass
+			   ifTrue: [ '' ]
+			   ifFalse: [ ' The victim alone fails too, in another way.' ])
+]
+
+{ #category : 'private' }
 TOReport >> answerWhenNotReproduced [
 
 	^ investigation whole isAlwaysPass
@@ -82,11 +88,13 @@ TOReport >> answerWhenNotReproduced [
 
 { #category : 'private' }
 TOReport >> code: aString [
-	"A name or a source can hold a back quote, which would end the code too early."
+	"A name or a source can hold a back quote, which would end the code too early, and a line end."
 
-	^ ((aString includes: $`)
+	| text |
+	text := ' ' join: aString lines.
+	^ ((text includes: $`)
 		   ifTrue: [ '`` {1} ``' ]
-		   ifFalse: [ '`{1}`' ]) format: { aString }
+		   ifFalse: [ '`{1}`' ]) format: { text }
 ]
 
 { #category : 'accessing' }
@@ -216,20 +224,32 @@ TOReport >> writeExplanations [
 { #category : 'writing' }
 TOReport >> writeHiders [
 
-	(investigation hiders isEmpty and: [ investigation unjudged isEmpty ]) ifTrue: [ ^ self ].
+	(investigation hiders isEmpty and: [ investigation unstableHiders isEmpty and: [ investigation unjudged isEmpty ] ]) ifTrue: [
+		^ self ].
 	self section: 'Tests that hide the failure'.
 	investigation hiders ifNotEmpty: [ :hiders |
 			self line: 'With one of these added to the list, the victim passes. A run that has it in this place does not show the failure.'.
-			stream lf.
-			hiders do: [ :each |
-					self item: ('{1}, {2}' format: {
-								 (' with ' join: (each value collect: [ :test | self code: test name ])).
-								 each key }) ].
-			stream lf ].
+			self writeHiders: hiders ].
+	investigation unstableHiders ifNotEmpty: [ :hiders |
+			self line:
+				'With one of these added, the victim passed at first, but not each time. So nothing shows that they hide the failure.'.
+			self writeHiders: hiders ].
 	self line:
-		'The tests of each suite of the run were added together, one suite at a time, and then fewer and fewer. A test whose effect another test of its suite takes back is not found this way.'.
+		'The tests of each suite of the run were added together, one suite at a time, and then fewer and fewer. A test whose effect another test of its suite takes back is not found this way. Each suite was tried once, so a test that hides the failure only now and then can be missed.'.
 	investigation unjudged isEmpty ifFalse: [ ^ self writeUnjudged ].
 	investigation hasAllHiders ifFalse: [ self line: 'The search stopped after the first ones that it found: there can be more.' ]
+]
+
+{ #category : 'writing' }
+TOReport >> writeHiders: hiders [
+
+	stream lf.
+	hiders do: [ :each |
+			self item: ('{1}, {2}: the victim {3}' format: {
+						 (' with ' join: (each tests collect: [ :test | self code: test name ])).
+						 each place.
+						 each tally }) ].
+	stream lf
 ]
 
 { #category : 'writing' }
@@ -315,13 +335,13 @@ TOReport >> writeSnippet [
 
 { #category : 'writing' }
 TOReport >> writeTitle [
-	"The third line is the mark of a report: see outputAt: on my class side."
+	"See outputAt: on my class side."
 
 	self line: ('# {1} {2}' format: {
 				 (self code: investigation victim name).
 				 self title }).
 	stream lf.
-	self line: 'TestOrder wrote this report.'.
+	self line: self class thirdLine.
 	stream lf
 ]
 

@@ -97,6 +97,18 @@ TOReplayerTest >> testImageWithoutChangesFile [
 ]
 
 { #category : 'tests' }
+TOReplayerTest >> testListingThatIsStopped [
+	"To list all the tests of an image takes longer than a second. A part of them must not pass for all of them."
+
+	replayer limit: 1.
+	self
+		should: [ replayer list: #( #( 'pattern' '.*' ) ) ]
+		raise: TOError
+		whoseDescriptionIncludes: 'the time limit was reached'
+		description: 'The error says why'
+]
+
+{ #category : 'tests' }
 TOReplayerTest >> testRunBreaks [
 
 	| verdict |
@@ -161,6 +173,15 @@ TOReplayerTest >> testSnippetFailsInTheSameWay [
 ]
 
 { #category : 'tests' }
+TOReplayerTest >> testSnippetIsReadAsTheCommandReadsIt [
+	"The code is right for the compiler, and the command st would cut it in two."
+
+	| snippet |
+	snippet := TOBrokenSnippet order: (self orderOf: #( 'TOPlantedOneCulpritTest>>#testNeedsNoMark' )).
+	self assert: ((replayer logOfSnippet: snippet) verdictExpecting: nil) isBroken
+]
+
+{ #category : 'tests' }
 TOReplayerTest >> testSnippetPasses [
 
 	| snippet |
@@ -178,6 +199,18 @@ TOReplayerTest >> testSnippetThatBreaks [
 	verdict := (replayer logOfSnippet: snippet) verdictExpecting: nil.
 	self assert: verdict isBroken.
 	self assert: (verdict reason includesSubstring: 'the snippet failed outside of its last test')
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSnippetWithSpecialCharacters [
+	"The command st ends a piece of code at each exclamation mark, also inside a comment."
+
+	| names suite snippet |
+	names := #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	suite := TOPlantedImage current suite: (String lf join: #( 'Important! "One"!!' 'Two' )) of: names.
+	snippet := TOSnippet order: (TOOrder suites: { suite }).
+	self deny: (snippet source includes: $!).
+	self assert: ((replayer logOfSnippet: snippet) verdictExpecting: (self verdictOf: names expecting: nil) result) isReproduction
 ]
 
 { #category : 'tests' }

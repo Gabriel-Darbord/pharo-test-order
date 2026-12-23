@@ -1,16 +1,17 @@
 "
 I am a file that TestOrder writes: a run, a report or a snippet. I replace a file only when it is one of the same kind that TestOrder wrote before. So a wrong path never costs the user an image, or the run that a search reads.
 
-	(TOOutputFile at: 'all.run' asFileReference mark: 'test-order-run') write: [ :stream | ... ]
+	(TOOutputFile at: 'report.md' asFileReference line: 3 is: 'TestOrder wrote this report.') write: [ :stream | ... ]
 
-`mark` is how one of the first three lines of each file of the kind begins. `check` signals a TOError when I cannot be written. A command sends it before the long work begins.
+All the files of a kind have the same text in one of their first lines. I compare this whole line, at its place: a text of the user can speak of TestOrder too, and begin a line with the same words. `check` signals a TOError when I cannot be written. A command sends it before the long work begins.
 "
 Class {
 	#name : 'TOOutputFile',
 	#superclass : 'Object',
 	#instVars : [
 		'file',
-		'mark'
+		'lineNumber',
+		'line'
 	],
 	#category : 'TestOrder-Orders',
 	#package : 'TestOrder',
@@ -18,9 +19,9 @@ Class {
 }
 
 { #category : 'instance creation' }
-TOOutputFile class >> at: aFileReference mark: aString [
+TOOutputFile class >> at: aFileReference line: anInteger is: aString [
 
-	^ self new setFile: aFileReference mark: aString
+	^ self new setFile: aFileReference line: anInteger is: aString
 ]
 
 { #category : 'writing' }
@@ -45,14 +46,15 @@ TOOutputFile >> isReplaceable [
 
 	| beginning |
 	beginning := (file binaryReadStreamDo: [ :stream | stream next: (4000 min: file size) ]) asString.
-	^ beginning isEmpty or: [ (beginning lines first: (3 min: beginning lines size)) anySatisfy: [ :each | each beginsWith: mark ] ]
+	^ beginning isEmpty or: [ (beginning lines at: lineNumber ifAbsent: [ '' ]) = line ]
 ]
 
 { #category : 'initialization' }
-TOOutputFile >> setFile: aFileReference mark: aString [
+TOOutputFile >> setFile: aFileReference line: anInteger is: aString [
 
 	file := aFileReference.
-	mark := aString
+	lineNumber := anInteger.
+	line := aString
 ]
 
 { #category : 'writing' }

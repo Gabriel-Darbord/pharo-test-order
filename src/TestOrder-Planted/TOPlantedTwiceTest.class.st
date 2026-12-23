@@ -3,7 +3,7 @@ I am a planted case: a victim that has the same assertion twice, and fails at an
 
 - Victim: testChecksTwice, which fails alone at its first assertion
 - testLeavesMark sets the class variable Mark. After it, the victim fails at its second assertion, which has the same text.
-- So the victim fails in two different ways, and no list of tests makes it pass.
+- So the victim fails in two different ways, and no list of my tests makes it pass. The right answer is a list with testLeavesMark that is not confirmed.
 
 My victim fails, and must: I show what TestOrder finds. Do not repair me.
 "

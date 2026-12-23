@@ -20,12 +20,16 @@ A relative path starts at the folder where you type the command.
 
 A command ends with the status 0 when it did its work. It ends with 1, and
 prints the reason, when an option is wrong, when a file is missing, when
-`find` found no list, or when the run of `record` stopped before its end. The file
-of such a run is still written, with the tests that began.
+`find` found no list, when a run has no test, or when the run of `record` stopped
+before its end. The file of such a run is still written, with the tests that
+began.
 
 A subcommand replaces a file only when TestOrder wrote it, as a file of the same
 kind: a run, a report or a snippet. It never replaces an image or another file.
-It checks this before its work begins.
+Each kind has one line that is always the same, at a fixed place: the first line
+of a run, the second of a snippet and the third of a report. TestOrder compares
+this whole line, and does it before its work begins. So do not change it in a file
+that you want to be replaced.
 
 ## Options of every subcommand
 
@@ -34,7 +38,7 @@ It checks this before its work begins.
 | `--image` | The image to use. Required. |
 | `--run` | The file of the [run](runs.md). `record` and `import` write it, `find` reads it. Required. |
 | `--vm` | The virtual machine for the image. By default, the one that runs `Tools.image`. Give it when the two images have different versions of Pharo. |
-| `--limit` | The time in seconds that one replay may take. |
+| `--limit` | The time in seconds that one replay may take. It also holds for the copy that lists the tests of the packages: when the list is not complete in time, the command ends with an error. |
 | `--folder` | The folder in which TestOrder makes its own folder for the copies. By default, the folder for temporary files. |
 
 ## `record`
@@ -82,7 +86,7 @@ pharo Tools.image testorder find --image My.image --run all.run \
 | `--victim` | The test that fails. Without this option, the run must have exactly one failure. |
 | `--workers` | How many images may run at once. |
 | `--repeat` | How many times a list is replayed to know that its result is stable. |
-| `--hiders` | How many tests that hide the failure to look for. 0 leaves this step out. This step replays the list with each suite of the run, so it can be the longest one for a run with many packages. |
+| `--hiders` | How many tests that hide the failure to look for, in each of the two places. 0 leaves this step out. This step replays the list with each suite of the run, so it can be the longest one for a run with many packages. |
 | `--report` | The file for the report. By default, the report goes to the console. |
 | `--snippet` | The file for the code that reproduces the failure. |
 

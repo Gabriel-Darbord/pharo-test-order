@@ -53,15 +53,16 @@ The whole list and the victim alone are both replayed several times
 - The whole list never makes the victim fail, or always in another way than the
   run says: `#notReproduced`. Something else than the order decides, such as
   another version of the code or the machine.
-- The victim fails alone: `#failsAlone`. No earlier test is needed. The status is
-  the same when the victim alone fails in another way, because then no list makes
-  it pass, and the report says so.
+- The victim alone fails in the same way: `#failsAlone`. No earlier test is
+  needed.
 - The same list gives different results: `#unstable`. Time or processes decide.
   This is out of reach, and TestOrder stops.
 - The runs do not come to the end of the victim: `#broken`.
 
 The search starts only when the whole list always fails in the same way, and the
-victim alone always passes.
+victim alone never does. Most often it then passes. It can also fail in another
+way each time. This does not end the search, because an earlier test can repair
+that other failure. The next steps show whether the victim ever passes.
 
 ### 2. Reduce
 
@@ -88,7 +89,8 @@ tests in turn.
   one test is left out: `#found`.
 - The list always fails in the same way, but without one of the tests the victim
   always fails in another way, or the run always breaks: `#notConfirmed`. Such a
-  run does not show that the test is needed.
+  run does not show that the test is needed. A victim that alone fails in another
+  way often ends here.
 - The same list gives different results: `#unstable`.
 
 The report has the counts in each case. Only `#found` goes on to the next steps.
@@ -105,10 +107,15 @@ the victim, or before both, the victim passes. TestOrder takes the suites of the
 run one by one, also those that run after the victim, and adds the tests of the
 suite to the list, once before it and once right before the victim. When the
 victim then passes, it reduces the added tests to the ones that are needed for
-this, and names them.
+this. The list with these tests is replayed several times, as in the other steps.
+When the victim passes each time, they hide the failure, and the report names
+them. When it does not, the report names them apart, with the counts: nothing
+shows then that they hide anything.
 
 The tests of a suite are added together first. So a test whose effect is taken
-back by another one of its suite is not found. When the run breaks with the
+back by another one of its suite is not found. Each suite is tried once, so a
+test that hides the failure only now and then can be missed. When the run breaks
+with the
 tests of a suite, or the victim fails in another way, these tests cannot be
 judged, and the report names the suite. `hiderLimit:` says how many to look for
 in each of the two places.
@@ -154,5 +161,7 @@ variable holds, or a file.
 `TOSnippet` writes code that runs the final list in an image without TestOrder.
 The last test is not protected, so its failure opens a debugger, or ends the
 command line with an error. The snippet is itself run in a fresh copy of the
-image. TestOrder compares the failure as in the replays, with the statement that
+image, which reads it as the command `st` of Pharo does. This command ends a piece
+of code at each exclamation mark, also inside a comment, so the snippet writes
+`%21` for the ones in the name of a suite or a test. TestOrder compares the failure as in the replays, with the statement that
 failed, and the report says whether the victim failed in the same way.

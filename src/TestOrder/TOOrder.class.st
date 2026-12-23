@@ -93,8 +93,19 @@ TOOrder >> printOn: aStream [
 
 { #category : 'initialization' }
 TOOrder >> setSuites: aCollection [
+	"A test tells its place by being the object that it is. So when an object comes a second time, a copy takes that place."
 
-	suites := aCollection asArray
+	| seen |
+	seen := IdentitySet new.
+	suites := aCollection asArray collect: [ :suite |
+			          | tests |
+			          tests := suite tests collect: [ :each |
+					                   (seen includes: each)
+						                   ifTrue: [ each copy ]
+						                   ifFalse: [ seen add: each ] ].
+			          tests = suite tests
+				          ifTrue: [ suite ]
+				          ifFalse: [ suite withTests: tests ] ]
 ]
 
 { #category : 'accessing' }

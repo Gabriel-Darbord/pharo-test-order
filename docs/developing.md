@@ -16,7 +16,8 @@ The baseline has the groups `Core`, `Planted`, `Tests` and `default`, which is
 A planted case is a small test class whose victim, culprit and right answer are
 written in the class comment. There is one for each kind of failure: one
 culprit, two culprits that are both needed, two of which one is enough, a test
-that hides the failure, a shared resource, a parametrized test, a culprit in
+that hides the failure, a shared resource, a parametrized test, a test with two
+parameters that have the same name, a culprit in
 another package, a subscription that stays, two subscriptions of which one
 decides, a victim that fails alone at one statement and after a culprit at another
 one with the same text, a victim that fails at random, a victim that fails alone,
@@ -78,8 +79,10 @@ kinds stay, for these reasons:
   `= true`, because the variable can be `nil`; and a variable that only one value
   is given to, because the value is a mark that a test leaves.
 - Long or complex methods, where one loop reads lines of a file or runs copies
-  side by side; many arguments or variables, where a test has five parts that
-  name it; and one short comma in a loop, which a stream would not make clearer.
+  side by side; many arguments, where a test has five parts that name it; many
+  variables, where an investigation keeps what each of its steps found and a log
+  what each kind of line says; and one short comma in a loop, which a stream
+  would not make clearer.
 - `isKindOf:` in `TORecorder`, because a suite can hold tests and other suites.
 - `BaselineOfTestOrder` is not referenced, and `specification` is on the
   subcommands of `TOCommand` only.

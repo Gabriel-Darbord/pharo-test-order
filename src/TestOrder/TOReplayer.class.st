@@ -7,6 +7,8 @@ I run plans, each in a fresh copy of an image, several at once.
 	log resultOf: anOrder victim
 
 My copies are made in `folder`, a new folder in the one for temporary files, or in another one that `parent:` names. I delete each copy when its run has ended. `limit` is the time in seconds that one run may take. `workers` is how many images run at once. `vm:` is the virtual machine, by default the one that runs me: it must fit the version of the image.
+
+I also ask a copy for a list of tests: see `list:`. An answer that is not complete, because the time limit was reached or the image stopped, is an error and not a short list.
 "
 Class {
 	#name : 'TOReplayer',
@@ -32,6 +34,30 @@ TOReplayer class >> image: aFileReference [
 	^ self new
 		  image: aFileReference;
 		  yourself
+]
+
+{ #category : 'private' }
+TOReplayer >> answersTo: requestLines sending: aSelector [
+	"The answers end with a line that says so. Without it they are only a part, which must not pass for the whole."
+
+	| copy script |
+	script := TOImageScript new.
+	copy := self newCopy.
+	^ [
+		  | answers |
+		  copy
+			  start: ((TOScriptWriter on: TOImageScript) sourceSending: aSelector arguments: #( 'request.txt' 'answers.txt' ))
+			  files: { ('request.txt' -> [ :stream | requestLines do: [ :each | script write: each on: stream ] ]) }
+			  limit: limit.
+		  copy waitUntilFinished.
+		  answers := (copy folder / 'answers.txt') exists
+			             ifTrue: [ script linesIn: copy folder / 'answers.txt' ]
+			             ifFalse: [ #(  ) ].
+		  (answers isNotEmpty and: [ #( 'done' 'broken' ) includes: answers last first ]) ifFalse: [
+			  TOError signal: (self reasonOfSilence: copy) ].
+		  answers ] ensure: [
+			  self discard: copy.
+			  self deleteEmptyFolder ]
 ]
 
 { #category : 'accessing' }
@@ -118,22 +144,7 @@ TOReplayer >> limit: seconds [
 TOReplayer >> list: requestLines [
 	"Answer the lines that TOImageScript>>listTests:to: writes. It runs in a copy of its own, because it builds all the tests of a package to find their names."
 
-	| copy script |
-	script := TOImageScript new.
-	copy := self newCopy.
-	^ [
-		  copy
-			  start: ((TOScriptWriter on: TOImageScript) sourceSending: #listTests:to: arguments: #( 'request.txt' 'list.txt' ))
-			  files: { ('request.txt' -> [ :stream | requestLines do: [ :each | script write: each on: stream ] ]) }
-			  limit: limit.
-		  copy waitUntilFinished.
-		  (copy folder / 'list.txt') exists ifFalse: [
-				  TOError signal: ('The image {1} did not list its tests. It wrote: {2}' format: {
-							   imageFile fullName.
-							   copy output }) ].
-		  script linesIn: copy folder / 'list.txt' ] ensure: [
-			  self discard: copy.
-			  self deleteEmptyFolder ]
+	^ self answersTo: requestLines sending: #listTests:to:
 ]
 
 { #category : 'running' }
@@ -204,6 +215,23 @@ TOReplayer >> readLogOf: anOrder in: aCopy [
 		  yourself
 ]
 
+{ #category : 'private' }
+TOReplayer >> reasonOfSilence: aCopy [
+
+	^ aCopy isTimedOut
+		  ifTrue: [
+				  'The image {1} did not come to the end of the list of its tests: the time limit was reached, which is {2} seconds' format:
+					  {
+						  imageFile fullName.
+						  limit } ]
+		  ifFalse: [
+				  'The image {1} did not come to the end of the list of its tests, and stopped with the exit code {2}. It wrote: {3}' format:
+					  {
+						  imageFile fullName.
+						  aCopy exitCode.
+						  aCopy output } ]
+]
+
 { #category : 'running' }
 TOReplayer >> run: plans do: aBlock while: aCondition [
 	"Start the plans in their order, as many at once as there are workers. Give the log of each to the block as it ends, and stop them all when the condition does not hold any more."
@@ -237,6 +265,13 @@ TOReplayer >> start: aPlan [
 			files: { ('plan.txt' -> [ :stream | aPlan writeOn: stream ]) }
 			limit: limit ] ifCurtailed: [ self discard: copy ].
 	^ copy
+]
+
+{ #category : 'running' }
+TOReplayer >> textsOfFailures: requestLines [
+	"Answer the lines that TOImageScript>>writeTextsOfFailures:to: writes."
+
+	^ self answersTo: requestLines sending: #writeTextsOfFailures:to:
 ]
 
 { #category : 'accessing' }

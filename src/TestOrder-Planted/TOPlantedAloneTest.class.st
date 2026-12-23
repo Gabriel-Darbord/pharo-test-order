@@ -26,6 +26,12 @@ TOPlantedAloneTest >> testAlwaysFails [
 ]
 
 { #category : 'tests' }
+TOPlantedAloneTest >> testFailsInABlock [
+
+	#( 3 4 ) do: [ :each | #( 4 5 ) do: [ :other | self assert: each < other ] ]
+]
+
+{ #category : 'tests' }
 TOPlantedAloneTest >> testJoinsStrings [
 
 	self assert: 'ab' , 'c' equals: 'abc'

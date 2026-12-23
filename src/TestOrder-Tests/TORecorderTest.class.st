@@ -33,6 +33,27 @@ TORecorderTest >> recorder [
 	^ TORecorder on: TOPlantedImage current replayer
 ]
 
+{ #category : 'private' }
+TORecorderTest >> reportsOf: names [
+	"Answer a reader of a report for each of these planted packages, with one test in each."
+
+	| folder tests |
+	folder := FileSystem memory / 'reports'.
+	folder ensureCreateDirectory.
+	tests := Dictionary new
+		         at: 'TestOrder-Planted' put: 'TOPlantedAloneTest';
+		         at: 'TestOrder-Planted-Elsewhere' put: 'TOPlantedElsewhereTest';
+		         yourself.
+	names do: [ :each |
+			folder / (each , '.xml') writeStreamDo: [ :stream |
+					stream << ('<testsuite name="{1}" tests="1" timestamp="6:12:38 pm" seed="5">
+	<testcase classname="Unix64.Tests.{2}" name="testJoinsStrings" time="0.0"></testcase>
+</testsuite>' format: {
+							 each.
+							 (tests at: each) }) ] ].
+	^ TOJUnitReader readFrom: folder
+]
+
 { #category : 'tests' }
 TORecorderTest >> testCaseThatItsClassDoesNotBuild [
 	"The class builds the numbers 1 to 3. A copy could not build the number 4, and must not run another one in its place."
@@ -51,6 +72,27 @@ TORecorderTest >> testCaseThatItsClassDoesNotBuild [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testCaseWithTheNameOfAnotherOne [
+	"The class builds no case with two signals, and the name does not tell."
+
+	| case semaphore |
+	semaphore := Semaphore new
+		             signal;
+		             signal;
+		             yourself.
+	case := TOPlantedSemaphoreTest selector: #testHasNoSignal.
+	case parametersToUse: { (#semaphore -> semaphore) asTestParameter }.
+	self
+		should: [
+				(TORecorder on: TOThisImage new) runSuite: (TestSuite new
+						 addTest: case;
+						 yourself) ]
+		raise: TOError
+		whoseDescriptionIncludes: 'testHasNoSignal'
+		description: 'The error names the test'
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testCasesOfAParametrizedTest [
 	"Each case is found again at its own place, in any order. The cases leave their number in a variable, so they run in a copy."
 
@@ -58,6 +100,20 @@ TORecorderTest >> testCasesOfAParametrizedTest [
 	run := self recorder runSuite: TOPlantedParametrizedTest buildSuite.
 	run order tests do: [ :each | self assert: (each label endsWith: ('->{1})' format: { each index })) ].
 	self assert: run order size equals: 9
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testCasesWithTheSameName [
+	"Both cases have the name testHasNoSignal(#semaphore->a Semaphore()), and only the second one fails. A suite shuffles its tests, so their order is not known."
+
+	| cases suite run |
+	cases := TOPlantedSemaphoreTest buildSuite tests.
+	#( #( 1 ) #( 2 ) #( 2 1 ) ) do: [ :numbers |
+			suite := TestSuite new.
+			numbers do: [ :each | suite addTest: (cases at: each) ].
+			run := self recorder runSuite: suite.
+			self assertCollection: (run order tests collect: [ :each | each index ]) hasSameElements: numbers.
+			self assert: (run failures collect: [ :each | each index ] as: Array) equals: (numbers copyWithout: 1) ]
 ]
 
 { #category : 'tests' }
@@ -95,6 +151,28 @@ TORecorderTest >> testOrderOfReports [
 		equals: #( 'TOPlantedElsewhereTest>>#testReversesArrays' 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
 	self assert: (run failures collect: [ :each | each name ] as: Array) equals: #( 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
 	self assert: recorder missing equals: #( 'TOPlantedElsewhereTest>>testOfAnotherVersion' )
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testPackageThatRunsTwice [
+	"The order of the console stays, whether all the packages have a report, some of them or none."
+
+	| console |
+	console := TOConsoleReader on: '[unix] Beginning to run tests of TestOrder-Planted with random seed 5
+[unix] Beginning to run tests of TestOrder-Planted-Elsewhere with random seed 5
+[unix] Beginning to run tests of TestOrder-Planted with random seed 5
+'.
+	{
+		(self reportsOf: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' )).
+		(self reportsOf: #( 'TestOrder-Planted-Elsewhere' )).
+		(self reportsOf: #( 'TestOrder-Planted' )).
+		nil } do: [ :reports |
+			| order |
+			order := (self recorder runFromConsole: console reports: reports) order.
+			self
+				assert: (order suites collect: [ :each | each name ] as: Array)
+				equals: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' 'TestOrder-Planted' ).
+			self assert: order tests asIdentitySet size equals: order size ]
 ]
 
 { #category : 'tests' }
@@ -204,6 +282,44 @@ TORecorderTest >> testRunThatIsStopped [
 	self assert: (run resultOf: run order victim) isNil.
 	self assert: run isInterrupted.
 	self assert: run interruption equals: 'the time limit was reached while TOPlantedHangingTest>>#testHangs was running'
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunThatIsStoppedKeepsTheFailures [
+	"How a test failed is written when the run ends. Here it does not end, and the run must hold the same as one that does."
+
+	| names replayer whole stopped |
+	names := #( 'TOPlantedTwiceTest>>#testLeavesMark' 'TOPlantedTwiceTest>>#testChecksTwice' 'TOPlantedAloneTest>>#testFailsInABlock' ).
+	whole := self recorder runOrder: (TOOrder suites: { (TOPlantedImage current suite: 'Planted' of: names) }).
+	replayer := TOPlantedImage current replayer.
+	replayer limit: 5.
+	stopped := (TORecorder on: replayer) runOrder:
+		           (TOOrder suites:
+			            { (TOPlantedImage current suite: 'Planted' of: (names copyWith: 'TOPlantedHangingTest>>#testHangs')) }).
+	self assert: stopped isInterrupted.
+	self assert: whole failures size equals: 2.
+	self assert: stopped failures size equals: 2.
+	whole failures with: stopped failures do: [ :one :other |
+			self assert: (whole resultOf: one) hasDetails.
+			self assert: (stopped resultOf: other) printString equals: (whole resultOf: one) printString ].
+	self
+		assert: (stopped resultOf: stopped failures first) assertion
+		equals: 'TOPlantedTwiceTest>>#testChecksTwice: self assert: right (number 2 of 2)'
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunThatIsStoppedWithOneTestTwice [
+	"The same object is at both ends of the order, and only its first place was reached."
+
+	| replayer suite test run |
+	replayer := TOPlantedImage current replayer.
+	replayer limit: 5.
+	suite := TOPlantedImage current
+		         suite: 'Planted'
+		         of: #( 'TOPlantedHangingTest>>#testJoinsStrings' 'TOPlantedHangingTest>>#testHangs' ).
+	test := suite tests first.
+	run := (TORecorder on: replayer) runOrder: (TOOrder suites: { (suite withTests: (suite tests copyWith: test)) }).
+	self assert: (self namesIn: run) equals: #( 'TOPlantedHangingTest>>#testJoinsStrings' 'TOPlantedHangingTest>>#testHangs' )
 ]
 
 { #category : 'tests' }

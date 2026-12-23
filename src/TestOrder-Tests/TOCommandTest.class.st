@@ -240,6 +240,22 @@ TOCommandTest >> testRecord [
 ]
 
 { #category : 'tests' }
+TOCommandTest >> testRecordNothing [
+	"No package has this name."
+
+	self
+		assert: (self statusOf: {
+					 'record'.
+					 '--packages'.
+					 'No-Such-Tests'.
+					 '--run'.
+					 (self pathOf: 'all.run') } , self imageOption)
+		equals: 1.
+	self assert: (self failureText includesSubstring: 'The run has no test').
+	self assert: (self printed includesSubstring: 'No-Such-Tests')
+]
+
+{ #category : 'tests' }
 TOCommandTest >> testRecordThatIsStopped [
 	"The planted packages have a test that hangs. The run is written, but a script must see that it is not complete."
 

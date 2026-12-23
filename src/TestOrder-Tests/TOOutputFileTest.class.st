@@ -59,6 +59,24 @@ TOOutputFileTest >> testKeepsAFileOfBytes [
 ]
 
 { #category : 'tests' }
+TOOutputFileTest >> testKeepsAFileThatSpeaksOfTestOrder [
+	"Some lines begin like those of the files that TestOrder writes, and some are the same but at another place."
+
+	| other |
+	other := self make: 'Notes.changes' with: (String lf join: {
+				          '"Notes"'.
+				          'TestOrder wrote this code. I did not.'.
+				          'test-order-runner: how to use it'.
+				          'TestOrder wrote this report.'.
+				          TOSnippet secondLine.
+				          TORunFormat firstLine }).
+	{
+		TORun.
+		TOReport.
+		TOSnippet } do: [ :each | self should: [ (each outputAt: other) check ] raise: TOError ]
+]
+
+{ #category : 'tests' }
 TOOutputFileTest >> testKeepsAFolder [
 
 	self should: [ self write: folder ] raise: TOError.
@@ -78,14 +96,14 @@ TOOutputFileTest >> testKeepsAnotherFile [
 TOOutputFileTest >> testNeedsTheFolderOfTheFile [
 	"To know it before the long work is better than after it."
 
-	self should: [ (TOOutputFile at: folder / 'none' / 'new.txt' mark: 'the mark') check ] raise: TOError
+	self should: [ (TOOutputFile at: folder / 'none' / 'new.txt' line: 1 is: 'the mark') check ] raise: TOError
 ]
 
 { #category : 'tests' }
 TOOutputFileTest >> testNewFile [
 
 	self write: folder / 'new.txt'.
-	self assert: (folder / 'new.txt') contents equals: 'the mark, new'
+	self assert: (folder / 'new.txt') contents lines equals: #( 'the mark' 'new' )
 ]
 
 { #category : 'tests' }
@@ -93,19 +111,59 @@ TOOutputFileTest >> testReplacesAnEmptyFile [
 	"The command mktemp makes such files."
 
 	self write: (self make: 'empty.txt' with: '').
-	self assert: (folder / 'empty.txt') contents equals: 'the mark, new'
+	self assert: (folder / 'empty.txt') contents lines equals: #( 'the mark' 'new' )
+]
+
+{ #category : 'tests' }
+TOOutputFileTest >> testReplacesTheFilesOfItsKindOnly [
+	"A name can hold a line end, and the parts of a file stay where they are."
+
+	| test order investigation run files classes |
+	test := TOTest
+		        builderName: 'A'
+		        className: 'A'
+		        selector: 'testVictim'
+		        index: 1
+		        label: (String lf join: #( 'testVictim(' '!)' )).
+	order := TOOrder suites: { (TOSuite named: 'One' tests: {
+				          (TOTest named: 'A>>#testCulprit').
+				          test }) }.
+	run := TORun order: order.
+	investigation := TOInvestigation
+		                 run: run
+		                 victim: test name
+		                 oracle: (TOModelOracle rule: [ :names | names ifEmpty: [ #passes ] ifNotEmpty: [ #sameFailure ] ]).
+	investigation
+		explains: false;
+		investigate.
+	run writeTo: folder / 'one.run'.
+	self make: 'report.md' with: (TOReport on: investigation) contents.
+	self make: 'snippet.st' with: investigation snippet source.
+	files := #( 'one.run' 'report.md' 'snippet.st' ) collect: [ :each | folder / each ].
+	classes := {
+		           TORun.
+		           TOReport.
+		           TOSnippet }.
+	classes with: files do: [ :class :file |
+			(class outputAt: file) check.
+			files do: [ :other | other = file ifFalse: [ self should: [ (class outputAt: other) check ] raise: TOError ] ] ]
 ]
 
 { #category : 'tests' }
 TOOutputFileTest >> testReplacesWhatItWrote [
 	"The old text is longer, and nothing of it stays."
 
-	self write: (self make: 'old.txt' with: 'the mark, and a text that is much longer').
-	self assert: (folder / 'old.txt') contents equals: 'the mark, new'
+	self write: (self make: 'old.txt' with: 'the mark
+and a text that is much longer').
+	self assert: (folder / 'old.txt') contents lines equals: #( 'the mark' 'new' )
 ]
 
 { #category : 'private' }
 TOOutputFileTest >> write: aFile [
 
-	(TOOutputFile at: aFile mark: 'the mark') write: [ :stream | stream << 'the mark, new' ]
+	(TOOutputFile at: aFile line: 1 is: 'the mark') write: [ :stream |
+			stream
+				<< 'the mark';
+				lf;
+				<< 'new' ]
 ]

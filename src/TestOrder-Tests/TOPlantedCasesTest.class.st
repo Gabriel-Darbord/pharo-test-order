@@ -166,12 +166,14 @@ TOPlantedCasesTest >> testOneTestHidesTheFailure [
 			 -> #( 'TOPlantedHiddenTest>>#testCleansMark' 'TOPlantedHiddenTest>>#testAddsNumbers' 'TOPlantedHiddenTest>>#testLeavesMark'
 				    'TOPlantedHiddenTest>>#testJoinsStrings' 'TOPlantedHiddenTest>>#testNeedsNoMark' )) }
 		checking: [ :investigation |
+				| hider |
 				self assert: investigation finds: #( 'TOPlantedHiddenTest>>#testLeavesMark' ).
 				self assert: investigation hiders size equals: 1.
-				self assert: investigation hiders first key equals: 'right before the victim'.
-				self
-					assert: (investigation hiders first value collect: [ :each | each name ] as: Array)
-					equals: #( 'TOPlantedHiddenTest>>#testCleansMark' ) ]
+				self assertEmpty: investigation unstableHiders.
+				hider := investigation hiders first.
+				self assert: hider place equals: 'right before the victim'.
+				self assert: (hider tests collect: [ :each | each name ] as: Array) equals: #( 'TOPlantedHiddenTest>>#testCleansMark' ).
+				self assert: hider tally size equals: investigation repeats ]
 ]
 
 { #category : 'tests' }
@@ -273,8 +275,12 @@ TOPlantedCasesTest >> testVictimThatFailsInTwoWays [
 	self
 		investigate: { ('Planted' -> #( 'TOPlantedTwiceTest>>#testLeavesMark' 'TOPlantedTwiceTest>>#testChecksTwice' )) }
 		checking: [ :investigation |
-				self assert: investigation status equals: #failsAlone.
+				self assert: investigation status equals: #notConfirmed.
 				self assert: investigation whole isAlwaysReproduction.
 				self assert: investigation alone isNeverReproduction.
-				self assertEmpty: investigation culprits ]
+				self deny: investigation alone isAlwaysPass.
+				self
+					assert: (investigation culprits collect: [ :each | each name ] as: Array)
+					equals: #( 'TOPlantedTwiceTest>>#testLeavesMark' ).
+				self assertEmpty: investigation explanations ]
 ]

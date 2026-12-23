@@ -6,6 +6,8 @@ I write a piece of code that runs the tests of an order, one after the other, in
 The earlier tests may fail, as in a normal run. The last test is not protected: when it fails, its failure opens a debugger, or ends the command line with an error. When it passes, the code answers `'passed'`.
 
 The code runs the tests as the command line of Pharo does: all the tests of a suite share their resources, and the resources are reset after the suite. It does not use `TestSuite>>run`, which shuffles the tests.
+
+The command `st` of Pharo ends a piece of code at each exclamation mark, also inside a comment. So a name in a comment has `%21` in its place.
 "
 Class {
 	#name : 'TOSnippet',
@@ -31,15 +33,23 @@ TOSnippet class >> order: anOrder [
 TOSnippet class >> outputAt: aFileReference [
 	"Answer the file for a snippet. It replaces only the file of another snippet."
 
-	^ TOOutputFile at: aFileReference mark: 'TestOrder wrote this code.'
+	^ TOOutputFile at: aFileReference line: 2 is: self secondLine
+]
+
+{ #category : 'files' }
+TOSnippet class >> secondLine [
+	"The end of the comment that begins with the name of the victim."
+
+	^ 'TestOrder wrote this code. Run it once, in a fresh copy of the image. The last test is not protected: its failure is the one to look at."'
 ]
 
 { #category : 'writing' }
 TOSnippet >> comment [
 
-	^ '"{1} fails after the tests before it in this list, and passes alone.
-TestOrder wrote this code. Run it once, in a fresh copy of the image. The last test is not protected: its failure is the one to look at."'
-		  format: { (self quoted: order victim name) }
+	^ '"{1} fails after the tests before it in this list.
+{2}' format: {
+			  (self quoted: order victim name).
+			  self class secondLine }
 ]
 
 { #category : 'accessing' }
@@ -78,9 +88,9 @@ TOSnippet >> order: anOrder [
 
 { #category : 'private' }
 TOSnippet >> quoted: aString [
-	"The text goes in a comment."
+	"The text goes in a comment, on one line. For the command st, an exclamation mark ends a piece of code, also inside a comment, and two of them are one mark. For the compiler, two are two. So I write %21."
 
-	^ aString copyReplaceAll: '"' with: '""'
+	^ ((' ' join: aString lines) copyReplaceAll: '"' with: '""') copyReplaceAll: '!' with: '%21'
 ]
 
 { #category : 'writing' }

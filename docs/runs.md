@@ -25,10 +25,18 @@ their resources, which are reset when the suite ends.
 
 A copy asks the class of a test to build the test again. So a suite cannot hold a
 test that its class does not build, such as a parametrized test with a value of
-your own. `runSuite:` then signals an error that names the test.
+your own. Two parameters can print the same text, so `runSuite:` does not trust
+the name of a test. It compares what the tests hold. When no test of the class
+holds the same, it signals an error that names the test, and runs nothing.
 
 When the time is over or the image stops, the run holds only the tests that
 began, and `interruption` says what happened. The last test has no result then.
+The tests that failed before keep their failure, with the statement. TestOrder
+reads the text of these statements in another copy.
+
+First a copy lists the tests of the packages. The time limit holds for this copy
+too. When the list is not complete, `runPackages:` signals an error, and there is
+no run.
 
 In the image that you work in:
 
@@ -64,7 +72,9 @@ recorder missing
   finds a test by its class, its selector and its place among those with the
   same selector. A build can fail to write the report of a package. The package
   stays in the run, in the order that the image gives to its tests and without
-  results, and `packagesWithoutReport` names it.
+  results, and `packagesWithoutReport` names it. A package can also run twice in
+  a build. It then stays in both places, but the second report took the place of
+  the first one. So the tests have their results in the last place only.
 - Without the console, `runFromReports:` orders the packages by the time of day
   in the reports. This is wrong for a run that goes past midnight.
 
@@ -122,4 +132,5 @@ selector. In a field, a percent sign, a tab and the ends of lines are written
 
 The result is empty when it is not known.
 
-`writeTo:` replaces an older run, but no other file.
+`writeTo:` replaces an older run, but no other file. It replaces a file only when
+the whole first line is the one above.

@@ -8,18 +8,18 @@ I search which earlier tests make a test fail. I am the main object of TestOrder
 
 My steps:
 
-1. Establish: replay the whole list up to the victim, and the victim alone, `repeats` times each. Only when the first always fails in the same way and the second always passes, there is something to search.
+1. Establish: replay the whole list up to the victim, and the victim alone, `repeats` times each. When the first always fails in the same way and the second never does, there is something to search.
 2. Reduce the list: leave out suites, then classes, then tests.
 3. Confirm: replay the final list `repeats` times, and also the list without each of its tests in turn.
-4. Look for tests that hide the failure: tests of the run which, when they run before, make the victim pass.
+4. Look for tests that hide the failure: tests of the run which, when they run before, make the victim pass. Replay each answer `repeats` times.
 5. Explain: see TOExplainer.
 
 My `status` tells how the search ended:
 
 - `#found`: `final` is a list that makes the victim fail, and without any single one of its tests the victim passes.
-- `#notConfirmed`: `final` always makes the victim fail, but without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that this test is a culprit.
+- `#notConfirmed`: `final` always makes the victim fail, but without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that this test is a culprit. A victim that alone fails in another way often ends here.
 - `#notReproduced`: the whole list does not make the victim fail in the way of the run. It passed, or it failed in another way: see `whole`.
-- `#failsAlone`: the victim fails without any other test, in the same way or in another one: see `alone`.
+- `#failsAlone`: the victim fails in the same way without any other test: see `alone`.
 - `#unstable`: the same list gave different results. Time or processes decide, not only the order, and I stop there.
 - `#broken`: the runs did not come to the end of the victim.
 "
@@ -42,7 +42,8 @@ Class {
 		'explains',
 		'logBlock',
 		'snippetFails',
-		'unjudged'
+		'unjudged',
+		'unstableHiders'
 	],
 	#category : 'TestOrder-Search',
 	#package : 'TestOrder',
@@ -180,15 +181,18 @@ TOInvestigation >> finalOrder [
 TOInvestigation >> findHiders [
 	"The tests of each suite of the run are tried before the list, and in the list right before the victim. A test that did not run before the victim can hide the failure too, so the whole run counts."
 
-	| tests groups |
+	| tests groups found |
 	tests := run order tests copyWithoutAll: self finalOrder tests.
 	groups := run order groupsBySuite: tests.
 	self log: ('Looking for tests that hide the failure, among {1} in {2} suites' format: {
 				 tests size.
 				 groups size }).
-	hiders := (self hidersAmong: groups at: 'before the list' in: [ :some | (run order keeping: some) followedBy: self finalOrder ])
-	          , (self hidersAmong: groups at: 'right before the victim' in: [ :some | self finalOrder insertingBeforeVictim: some ]).
-	self log: ('	{1} found' format: { hiders size })
+	found := (self hidersAmong: groups at: 'before the list' in: [ :some | (run order keeping: some) followedBy: self finalOrder ])
+	         , (self hidersAmong: groups at: 'right before the victim' in: [ :some | self finalOrder insertingBeforeVictim: some ]).
+	hiders := found select: [ :each | each isStable ].
+	unstableHiders := found reject: [ :each | each isStable ].
+	self log: ('	{1} found' format: { hiders size }).
+	unstableHiders ifNotEmpty: [ :some | self log: ('	{1} left out, because the victim did not always pass' format: { some size }) ]
 ]
 
 { #category : 'testing' }
@@ -196,7 +200,7 @@ TOInvestigation >> hasAllHiders [
 	"Answer false when I stopped because I had enough, or when some tests could not be judged."
 
 	^ unjudged isEmpty and: [
-		  (hiders collect: [ :each | each key ] as: Bag) valuesAndCounts noneSatisfy: [ :each | each >= hiderLimit ] ]
+		  (hiders , unstableHiders groupedBy: [ :each | each place ]) noneSatisfy: [ :found | self isEnough: found ] ]
 ]
 
 { #category : 'accessing' }
@@ -208,7 +212,7 @@ TOInvestigation >> hiderLimit: anInteger [
 
 { #category : 'accessing' }
 TOInvestigation >> hiders [
-	"Answer, for each test that hides the failure, or each group of them when one is not enough, where it was put and the tests."
+	"Answer a TOHider for each test that hides the failure, or for each group of them when one is not enough. With them the victim passed each time."
 
 	^ hiders
 ]
@@ -220,7 +224,7 @@ TOInvestigation >> hidersAmong: groups at: aPlace in: aBlock [
 	| left found |
 	left := groups asArray.
 	found := OrderedCollection new.
-	[ left isEmpty or: [ found size >= hiderLimit ] ] whileFalse: [
+	[ left isEmpty or: [ self isEnough: found ] ] whileFalse: [
 			| index done |
 			index := oracle firstOf: (left collect: aBlock) suchThat: [ :verdict | verdict isPass ].
 			done := index = 0
@@ -231,7 +235,7 @@ TOInvestigation >> hidersAmong: groups at: aPlace in: aBlock [
 			left ifNotEmpty: [
 					| group |
 					group := self hidersIn: left first in: aBlock.
-					found add: aPlace -> group.
+					found add: (TOHider tests: group at: aPlace tally: (self tally: (aBlock value: group))).
 					left := { (left first copyWithoutAll: group) } , left allButFirst reject: [ :each | each isEmpty ] ] ].
 	^ found asArray
 ]
@@ -251,6 +255,7 @@ TOInvestigation >> initialize [
 	repeats := 10.
 	hiderLimit := 5.
 	hiders := #(  ).
+	unstableHiders := #(  ).
 	unjudged := OrderedCollection new.
 	leftOut := #(  ).
 	explanations := #(  ).
@@ -270,6 +275,15 @@ TOInvestigation >> investigate [
 	hiderLimit > 0 ifTrue: [ self findHiders ].
 	explains ifTrue: [ self explain ].
 	self checkSnippet
+]
+
+{ #category : 'private' }
+TOInvestigation >> isEnough: found [
+	"The unstable ones have a limit of their own, or a victim that sometimes passes by itself would keep me busy with each of the tests."
+
+	| stable |
+	stable := found count: [ :each | each isStable ].
+	^ stable >= hiderLimit or: [ found size - stable >= hiderLimit ]
 ]
 
 { #category : 'testing' }
@@ -392,9 +406,9 @@ TOInvestigation >> status [
 
 { #category : 'private' }
 TOInvestigation >> statusOfConfirmation [
-	"Only a victim that passes without a test shows that this test is needed. A run that breaks, or another failure, shows nothing."
+	"Only a victim that passes without a test shows that this test is needed. A run that breaks, or another failure, shows nothing. The victim alone did not fail in this way before, so an empty list that makes it fail is unstable."
 
-	final isAlwaysReproduction ifFalse: [ ^ #unstable ].
+	(final isAlwaysReproduction and: [ leftOut isNotEmpty ]) ifFalse: [ ^ #unstable ].
 	(leftOut allSatisfy: [ :each | each isAlwaysPass ]) ifTrue: [ ^ #found ].
 	^ (leftOut allSatisfy: [ :each | each isStable and: [ each isNeverReproduction ] ])
 		  ifTrue: [ #notConfirmed ]
@@ -403,16 +417,15 @@ TOInvestigation >> statusOfConfirmation [
 
 { #category : 'private' }
 TOInvestigation >> statusOfStart [
-	"Answer nil when there is something to search."
+	"Answer nil when there is something to search. A victim that alone fails in another way can still pass after some tests, so this does not end the search."
 
 	(whole hasBroken and: [ whole isStable ]) ifTrue: [ ^ #broken ].
 	(whole isStable and: [ alone isStable ]) ifFalse: [ ^ #unstable ].
 	alone hasBroken ifTrue: [ ^ #broken ].
 	alone isAlwaysReproduction ifTrue: [ ^ #failsAlone ].
-	whole isAlwaysReproduction ifFalse: [ ^ #notReproduced ].
-	^ alone isAlwaysPass
+	^ whole isAlwaysReproduction
 		  ifTrue: [ nil ]
-		  ifFalse: [ #failsAlone ]
+		  ifFalse: [ #notReproduced ]
 ]
 
 { #category : 'private' }
@@ -439,6 +452,13 @@ TOInvestigation >> unjudged [
 	"Answer where the tests of a suite were put, and the name of the suite, when they neither hid the failure nor left it as it was: the run broke, or the victim failed in another way. One of them can still hide the failure."
 
 	^ unjudged
+]
+
+{ #category : 'accessing' }
+TOInvestigation >> unstableHiders [
+	"Answer a TOHider for each test, or group of tests, with which the victim passed at first, but not each time that this was tried again."
+
+	^ unstableHiders
 ]
 
 { #category : 'accessing' }
