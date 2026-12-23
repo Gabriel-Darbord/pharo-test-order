@@ -75,6 +75,10 @@ This decides. When only this is undone, right before the victim, the victim pass
 
 This is the cause that the issue gives.
 
+The number of differences can also be 6. One of them is the table of the new
+symbols of the image. The garbage collector empties it at any time, so it does not
+differ in each run.
+
 An order can hold several culprits, and TestOrder names one that is enough. The
 order with the seed 14 also has `MCPatchTest` before the victim, and there the
 answer is `MCWorkingCopyTest>>#testRepeatedMerge`, with the same stamp.
