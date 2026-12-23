@@ -9,13 +9,15 @@ I write a run as text and read it back. Each line is a word and its fields, sepa
 	suite	Collections-Tests	42
 	resource	MyResource
 	test	SetTest	SetTest	testAdd	1	testAdd	passed	3
+	build	2
 	test	SetTest	SetTest	testBad	1	testBad	failed	5	TestFailure	SetTest>>#testBad: self assert: false	Assertion failed
 
-When the run stopped before its end, a line `interrupted` comes after `vm` and says why. A `suite` has its name and its seed, if there is one. A `test` belongs to the suite above it, and has the class that builds it, its class, its selector, its place among the tests of that class and selector, its name in a report, its outcome and its time in milliseconds. A failure adds the class of the exception, the statement of the test that raised it, and its text. The outcome is empty when it is not known.
+When the run stopped before its end, a line `interrupted` comes after `vm` and says why. A `suite` has its name and its seed, if there is one. A `test` belongs to the suite above it, and has the class that builds it, its class, its selector, its place among the tests of that class and selector, its name in a report, its outcome and its time in milliseconds. A failure adds the class of the exception, the statement of the test that raised it, and its text. The outcome is empty when it is not known. A line `build` belongs to the test above it, and is there only when this test does not come from the first suite that its class built: see TOTest.
 
 Inside a field, a percent sign, a tab and a line end are written %25, %09, %0A and %0D.
 
 	String streamContents: [ :stream | (TORunFormat on: stream) write: aRun ]
+
 "
 Class {
 	#name : 'TORunFormat',
@@ -90,7 +92,8 @@ TORunFormat >> readLineInto: aRun suites: suites [
 					OrderedCollection new.
 					OrderedCollection new } ].
 	word = 'resource' ifTrue: [ suites last fourth add: fields second ].
-	word = 'test' ifTrue: [ suites last third add: (self testFrom: fields in: aRun) ]
+	word = 'test' ifTrue: [ suites last third add: (self testFrom: fields in: aRun) ].
+	word = 'build' ifTrue: [ suites last third last build: fields second asInteger ]
 ]
 
 { #category : 'reading' }
@@ -186,5 +189,9 @@ TORunFormat >> writeTest: aTest result: aResult [
 						 aResult exceptionName.
 						 aResult assertion.
 						 aResult messageText } ]
-			 ifFalse: [ fields ])
+			 ifFalse: [ fields ]).
+	aTest build = 1 ifFalse: [
+			self writeLine: {
+					'build'.
+					aTest build } ]
 ]

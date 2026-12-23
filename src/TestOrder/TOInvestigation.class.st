@@ -14,6 +14,8 @@ My steps:
 4. Look for tests that hide the failure: tests of the run which, when they run before, make the victim pass. Replay each answer `repeats` times.
 5. Explain: see TOExplainer.
 
+The same list can run in several steps. When its results are not the same in all of them, the list is not stable, and my tallies count all of its runs.
+
 My `status` tells how the search ended:
 
 - `#found`: `final` is a list that makes the victim fail, and without any single one of its tests the victim passes.
@@ -22,6 +24,7 @@ My `status` tells how the search ended:
 - `#failsAlone`: the victim fails in the same way without any other test: see `alone`.
 - `#unstable`: the same list gave different results. Time or processes decide, not only the order, and I stop there.
 - `#broken`: the runs did not come to the end of the victim.
+
 "
 Class {
 	#name : 'TOInvestigation',
@@ -96,10 +99,11 @@ TOInvestigation >> confirm [
 	self log: ('Confirming the list, and the list without each of its tests, {1} times each' format: { repeats }).
 	shorter := order testsBeforeVictim collect: [ :each | order without: { each } ].
 	verdicts := oracle verdictsOfAll: ({ order } , shorter flatCollect: [ :each | Array new: repeats withAll: each ]).
-	final := TOTally of: order verdicts: (verdicts first: repeats).
+	final := self tallyOf: order verdicts: (verdicts first: repeats).
 	leftOut := shorter withIndexCollect: [ :each :index |
-		           TOTally of: each verdicts: ((verdicts allButFirst: index * repeats) first: repeats) ].
+		           self tallyOf: each verdicts: ((verdicts allButFirst: index * repeats) first: repeats) ].
 	self log: '	the victim ' , final printString.
+	self recount.
 	status := self statusOfConfirmation.
 	self isFound ifFalse: [ self log: '	the list is not confirmed' ]
 ]
@@ -188,9 +192,13 @@ TOInvestigation >> findHiders [
 				 tests size.
 				 groups size }).
 	found := (self hidersAmong: groups at: 'before the list' in: [ :some | (run order keeping: some) followedBy: self finalOrder ])
-	         , (self hidersAmong: groups at: 'right before the victim' in: [ :some | self finalOrder insertingBeforeVictim: some ]).
+	         , (self
+			          hidersAmong: groups
+			          at: 'right before the victim'
+			          in: [ :some | self finalOrder insertingBeforeVictim: some from: run order ]).
 	hiders := found select: [ :each | each isStable ].
 	unstableHiders := found reject: [ :each | each isStable ].
+	self recount.
 	self log: ('	{1} found' format: { hiders size }).
 	unstableHiders ifNotEmpty: [ :some | self log: ('	{1} left out, because the victim did not always pass' format: { some size }) ]
 ]
@@ -325,6 +333,14 @@ TOInvestigation >> oracle [
 	^ oracle
 ]
 
+{ #category : 'private' }
+TOInvestigation >> recount [
+	"A later step can run the whole list or the victim alone again."
+
+	whole := self tallyOf: whole order verdicts: whole verdicts.
+	alone := self tallyOf: alone order verdicts: alone verdicts
+]
+
 { #category : 'searching' }
 TOInvestigation >> reduce [
 
@@ -365,6 +381,7 @@ TOInvestigation >> repeats [
 { #category : 'accessing' }
 TOInvestigation >> repeats: anInteger [
 
+	anInteger < 1 ifTrue: [ TOError signal: 'A list must be replayed at least once' ].
 	repeats := anInteger
 ]
 
@@ -431,7 +448,18 @@ TOInvestigation >> statusOfStart [
 { #category : 'private' }
 TOInvestigation >> tally: anOrder [
 
-	^ TOTally of: anOrder verdicts: (oracle verdictsOf: anOrder times: repeats)
+	^ self tallyOf: anOrder verdicts: (oracle verdictsOf: anOrder times: repeats)
+]
+
+{ #category : 'private' }
+TOInvestigation >> tallyOf: anOrder verdicts: verdicts [
+	"The verdicts are those of the runs that were just repeated. The same tests can have run in the same order in an earlier step. When one of those runs ended in another way, they all count."
+
+	| all |
+	all := TOTally of: anOrder verdicts: (oracle allVerdictsOf: anOrder).
+	^ all isStable
+		  ifTrue: [ TOTally of: anOrder verdicts: verdicts ]
+		  ifFalse: [ all ]
 ]
 
 { #category : 'private' }

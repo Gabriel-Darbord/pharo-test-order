@@ -9,9 +9,10 @@ I ask the image for the order in which its own command line runs the tests, beca
 
 `missing` answers the names of the packages and the tests that the run had and the image has not: a build may run other code than the image.
 
-A copy of the image asks the class of a test to build it again. So for each test of a suite I look for the one that its class builds and that holds the same: see TOComparison. When there is none, I signal an error and run nothing.
+A copy of the image asks the class of a test to build it again. So for each test of a suite I look for the one that its class builds and that holds the same: see TOComparison. When there is none, I signal an error and run nothing. A suite can hold two instances of one test. Then the class builds its suite twice, so that a copy has two instances too. When a suite holds one instance twice, a copy runs one instance twice.
 
 A run that is stopped keeps the tests that began, and their failures. I ask another copy of the image for the text of the statements that failed.
+
 "
 Class {
 	#name : 'TORecorder',
@@ -35,6 +36,16 @@ TORecorder class >> on: aRunner [
 	^ self new
 		  runner: aRunner;
 		  yourself
+]
+
+{ #category : 'private' }
+TORecorder >> casesLike: aTestCase in: cases [
+
+	^ cases
+		  at: ('>>' join: {
+					   aTestCase class name.
+					   aTestCase selector })
+		  ifAbsent: [ #(  ) ]
 ]
 
 { #category : 'private' }
@@ -136,21 +147,22 @@ TORecorder >> packagesWithoutReport [
 ]
 
 { #category : 'private' }
-TORecorder >> placesOf: aTestCase among: cases [
-	"Answer the places of the test among those that its class builds for the same selector. A copy can only run what the class builds, so another test must not be recorded in the place of this one. The name does not tell: two parameters can print the same text."
+TORecorder >> placeOf: aTestCase among: cases comparedBy: aComparison [
+	"Answer the place of the test among those that its class built for the same selector, or nil. A copy can only run what the class builds, so another test must not be recorded in the place of this one. The name does not tell: two parameters can print the same text."
 
-	| alike places |
-	alike := cases
-		         at: ('>>' join: {
-					          aTestCase class name.
-					          aTestCase selector })
-		         ifAbsent: [ #(  ) ].
-	places := (1 to: alike size) select: [ :each | (alike at: each) nameForReport = aTestCase nameForReport ].
-	places ifEmpty: [ self signalNoPlaceFor: aTestCase because: 'does not build this test' ].
-	places := places select: [ :each | TOComparison new is: (alike at: each) sameAs: aTestCase ].
-	places ifEmpty: [
-		self signalNoPlaceFor: aTestCase because: 'builds a test with this name, but the two do not hold the same objects' ].
-	^ places
+	cases withIndexDo: [ :each :index |
+		(each nameForReport = aTestCase nameForReport and: [ aComparison is: each sameAs: aTestCase ]) ifTrue: [ ^ index ] ].
+	^ nil
+]
+
+{ #category : 'private' }
+TORecorder >> placeOf: aTestCase amongNew: cases comparedBy: aComparison [
+	"No other test has its place among these, so nothing is left to try when none of them is the same."
+
+	^ (self placeOf: aTestCase among: cases comparedBy: aComparison) ifNil: [
+			  self signalNoPlaceFor: aTestCase because: ((cases anySatisfy: [ :each | each nameForReport = aTestCase nameForReport ])
+					   ifTrue: [ 'builds a test with this name, but the two do not hold the same objects' ]
+					   ifFalse: [ 'does not build this test' ]) ]
 ]
 
 { #category : 'private' }
@@ -311,26 +323,38 @@ TORecorder >> signalNoPlaceFor: aTestCase because: aString [
 ]
 
 { #category : 'private' }
-TORecorder >> testsOfCases: cases [
-	"A class can build the same test several times. Then these tests take their places in turn."
+TORecorder >> testAt: anIndex build: anInteger of: aTestCase [
 
-	| script built counts |
-	script := TOImageScript new.
+	^ (TOTest
+		   builderName: aTestCase class name
+		   className: aTestCase class name
+		   selector: aTestCase selector
+		   index: anIndex
+		   label: aTestCase nameForReport)
+		  build: anInteger;
+		  yourself
+]
+
+{ #category : 'private' }
+TORecorder >> testOf: aTestCase in: builds comparedBy: aComparison [
+
+	builds withIndexDo: [ :cases :number |
+			(self placeOf: aTestCase among: (self casesLike: aTestCase in: cases) comparedBy: aComparison) ifNotNil: [ :place |
+				^ self testAt: place build: number of: aTestCase ] ].
+	builds add: (TOImageScript new casesBuiltBy: aTestCase class name).
+	^ self
+		  testAt: (self placeOf: aTestCase amongNew: (self casesLike: aTestCase in: builds last) comparedBy: aComparison)
+		  build: builds size
+		  of: aTestCase
+]
+
+{ #category : 'private' }
+TORecorder >> testsOfCases: cases [
+	"The tests of a class can share objects, and two of them can be the same instance or two alike. So one comparison sees all the cases, and the class builds its suite again when a case does not fit in the suites that it built before."
+
+	| comparison built |
+	comparison := TOComparison new.
 	built := Dictionary new.
-	counts := Bag new.
 	^ cases collect: [ :case |
-			  | className places key |
-			  className := case class name.
-			  places := self placesOf: case among: (built at: className ifAbsentPut: [ script casesBuiltBy: className ]).
-			  key := {
-				         className.
-				         case selector.
-				         places first }.
-			  counts add: key.
-			  TOTest
-				  builderName: className
-				  className: className
-				  selector: case selector
-				  index: (places at: (counts occurrencesOf: key) - 1 \\ places size + 1)
-				  label: case nameForReport ]
+		  self testOf: case in: (built at: case class name ifAbsentPut: [ OrderedCollection new ]) comparedBy: comparison ]
 ]

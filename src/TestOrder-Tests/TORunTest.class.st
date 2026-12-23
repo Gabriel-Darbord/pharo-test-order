@@ -66,6 +66,22 @@ TORunTest >> testFileOnTheDisk [
 ]
 
 { #category : 'tests' }
+TORunTest >> testInstances [
+	"Only the test that is not of the first instance has a line for it."
+
+	| run copy first |
+	first := TOTest named: 'A>>#testOne'.
+	run := TORun order: (TOOrder suites: { (TOSuite named: 'One' tests: {
+					         first.
+					         (first builtAfter: { first }) }) }).
+	self assert: ((self textOf: run) lines count: [ :each | each beginsWith: 'build' ]) equals: 1.
+	copy := (TORunFormat on: (self textOf: run) readStream) read.
+	self assert: (copy order hasSameTestsAs: run order).
+	self assert: (copy order tests collect: [ :each | each build ] as: Array) equals: #( 1 2 ).
+	self assert: (copy testNamed: 'A>>testOne (instance 2)') identicalTo: copy order victim
+]
+
+{ #category : 'tests' }
 TORunTest >> testInterruptedRun [
 
 	| run copy |

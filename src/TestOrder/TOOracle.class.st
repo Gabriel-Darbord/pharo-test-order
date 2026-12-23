@@ -5,7 +5,7 @@ I answer the verdict on an order: what its last test, the victim, does when the 
 	oracle verdictOf: anOrder.
 	oracle firstOf: orders suchThat: [ :verdict | verdict isReproduction ]
 
-I remember my answers, so the search does not run the same order twice. A repeated run is asked with `verdictsOf:times:`, which always runs.
+I remember my answers, so the search does not run the same order twice. A repeated run is asked with `verdictsOf:times:`, which always runs. `allVerdictsOf:` answers what all my runs of an order gave, whoever asked for them.
 
 `expected:` is the failure to reproduce. Without it, any failure of the victim is a reproduction.
 "
@@ -18,7 +18,8 @@ Class {
 		'expected',
 		'known',
 		'count',
-		'missing'
+		'missing',
+		'seen'
 	],
 	#category : 'TestOrder-Search',
 	#package : 'TestOrder',
@@ -31,6 +32,13 @@ TOOracle class >> on: aReplayer [
 	^ self new
 		  replayer: aReplayer;
 		  yourself
+]
+
+{ #category : 'accessing' }
+TOOracle >> allVerdictsOf: anOrder [
+	"Answer them in the order in which the runs ended. The same tests make the same order here, whichever object holds them."
+
+	^ seen select: [ :each | each key hasSameTestsAs: anOrder ] thenCollect: [ :each | each value ]
 ]
 
 { #category : 'accessing' }
@@ -62,10 +70,11 @@ TOOracle >> expected [
 
 { #category : 'accessing' }
 TOOracle >> expected: aResult [
-	"What I remember was compared with another failure."
+	"What I remember was compared with another failure. The runs that I saw are judged again."
 
 	expected := aResult.
-	known removeAll
+	known removeAll.
+	seen do: [ :each | each value: (each value expecting: aResult) ]
 ]
 
 { #category : 'private' }
@@ -99,9 +108,23 @@ TOOracle >> initialize [
 
 	super initialize.
 	known := Dictionary new.
+	seen := OrderedCollection new.
 	missing := Set new.
 	count := 0.
 	deprecationsAsErrors := false
+]
+
+{ #category : 'running' }
+TOOracle >> judge: orders do: aBlock while: aCondition [
+	"My subclasses can give the verdicts in another way."
+
+	replayer
+		run: (orders collect: [ :each | self planOf: each ])
+		do: [ :index :log |
+				count := count + 1.
+				missing addAll: log missingTests.
+				aBlock value: index value: (log verdictExpecting: expected) ]
+		while: aCondition
 ]
 
 { #category : 'private' }
@@ -152,12 +175,11 @@ TOOracle >> replayer: aReplayer [
 { #category : 'running' }
 TOOracle >> run: orders do: aBlock while: aCondition [
 
-	replayer
-		run: (orders collect: [ :each | self planOf: each ])
-		do: [ :index :log |
-				count := count + 1.
-				missing addAll: log missingTests.
-				aBlock value: index value: (log verdictExpecting: expected) ]
+	self
+		judge: orders
+		do: [ :index :verdict |
+				seen add: (orders at: index) -> verdict.
+				aBlock value: index value: verdict ]
 		while: aCondition
 ]
 

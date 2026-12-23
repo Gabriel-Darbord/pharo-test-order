@@ -150,6 +150,16 @@ TOReport >> textOf: aFailure [
 ]
 
 { #category : 'private' }
+TOReport >> textOfWhole: aTally [
+	"The whole list always failed at first, or nothing was searched. It can run once more when hiding tests are added."
+
+	^ ((investigation isFound and: [ aTally isStable not ])
+		   ifTrue: [
+			   'The whole list, up to the victim: the victim {1}. So the whole list does not always give the same result, but the list above did.' ]
+		   ifFalse: [ 'The whole list, up to the victim: the victim {1}.' ]) format: { aTally }
+]
+
+{ #category : 'private' }
 TOReport >> title [
 
 	| status |
@@ -176,7 +186,7 @@ TOReport >> writeAnswer [
 TOReport >> writeCounts [
 
 	self section: 'What was checked'.
-	investigation whole ifNotNil: [ :tally | self item: ('The whole list, up to the victim: the victim {1}.' format: { tally }) ].
+	investigation whole ifNotNil: [ :tally | self item: (self textOfWhole: tally) ].
 	investigation alone ifNotNil: [ :tally | self item: ('The victim alone: it {1}.' format: { tally }) ].
 	self item: ('{1} runs in all, each in a fresh copy of the image.' format: { investigation oracle count }).
 	investigation isFound ifTrue: [

@@ -50,6 +50,6 @@ TOSnippetTest >> testParametrizedTest [
 			          label: 'testNumberIsSmall(#number->2)') }.
 	source := (TOSnippet order: (TOOrder suites: { suite })) source.
 	self assert:
-		(source includesSubstring: '#( ''TOPlantedParametrizedTest'' ''TOPlantedParametrizedTest'' ''testNumberIsSmall'' 2 )').
+		(source includesSubstring: '#( ''TOPlantedParametrizedTest'' ''TOPlantedParametrizedTest'' ''testNumberIsSmall'' 2 1 )').
 	self assert: (Smalltalk compiler evaluate: source) equals: 'passed'
 ]

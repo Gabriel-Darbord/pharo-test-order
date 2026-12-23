@@ -189,7 +189,7 @@ TOCommandTest >> testImageIsNotReplaced [
 			'--snippet'.
 			image } } do: [ :arguments |
 			self assert: (self statusOf: arguments , self imageOption) equals: 1.
-			self assert: (self failureText beginsWith: image , ' is already there').
+			self assert: (self failureText beginsWith: image , ' has the name of a file that belongs to an image').
 			self assert: image asFileReference size equals: size ]
 ]
 
@@ -223,6 +223,28 @@ TOCommandTest >> testMissingOption [
 
 	self assert: (self statusOf: #( 'record' '--packages' 'Kernel-Tests' )) equals: 1.
 	self assert: self failureText equals: 'The option --image is missing'
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testNumbersThatAreTooSmall [
+	"Without a run there is nothing to report, so no file is written."
+
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	#( '--repeat' '--workers' '--limit' ) do: [ :option |
+			self
+				assert: (self statusOf: {
+							 'find'.
+							 '--run'.
+							 (self pathOf: 'planted.run').
+							 '--victim'.
+							 'TOPlantedOneCulpritTest>>#testNeedsNoMark'.
+							 option.
+							 '0'.
+							 '--report'.
+							 (self pathOf: 'report.md') } , self imageOption)
+				equals: 1.
+			self assert: (self failureText includesSubstring: 'least').
+			self deny: (folder / 'report.md') exists ]
 ]
 
 { #category : 'tests' }
@@ -322,6 +344,30 @@ TOCommandTest >> testRunIsNotReplacedByTheReport [
 					 (self pathOf: 'planted.run') } , self imageOption)
 		equals: 1.
 	self assert: (TORun readFrom: folder / 'planted.run') order size equals: 2
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testSnippetThatDoesNotFail [
+	"The list is right, so the report is written. The snippet would tell the user something wrong."
+
+	self writeRunOf: #( 'TOPlantedReplayTest>>#testLeavesMark' 'TOPlantedReplayTest>>#testNeedsNoMarkInAReplay' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run').
+					 '--victim'.
+					 'TOPlantedReplayTest>>#testNeedsNoMarkInAReplay'.
+					 '--repeat'.
+					 '1'.
+					 '--report'.
+					 (self pathOf: 'report.md').
+					 '--snippet'.
+					 (self pathOf: 'snippet.st') } , self imageOption)
+		equals: 1.
+	self assert: (self failureText beginsWith: 'The snippet was not written').
+	self assert: ((folder / 'report.md') contents includesSubstring: 'where the victim did not fail in the same way').
+	self deny: (folder / 'snippet.st') exists
 ]
 
 { #category : 'private' }

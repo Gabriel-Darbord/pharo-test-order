@@ -10,10 +10,10 @@ Class {
 }
 
 { #category : 'running' }
-TOBackwardOracle >> run: orders do: aBlock while: aCondition [
+TOBackwardOracle >> judge: orders do: aBlock while: aCondition [
 
 	super
-		run: orders asArray reversed
+		judge: orders asArray reversed
 		do: [ :index :verdict | aBlock value: orders size - index + 1 value: verdict ]
 		while: aCondition
 ]

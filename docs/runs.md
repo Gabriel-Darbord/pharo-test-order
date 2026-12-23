@@ -26,13 +26,21 @@ their resources, which are reset when the suite ends.
 A copy asks the class of a test to build the test again. So a suite cannot hold a
 test that its class does not build, such as a parametrized test with a value of
 your own. Two parameters can print the same text, so `runSuite:` does not trust
-the name of a test. It compares what the tests hold. When no test of the class
+the name of a test. It compares what the tests hold. It also compares which
+objects are one and the same: a test that holds one object twice is not the test
+that holds two objects with the same contents. When no test of the class
 holds the same, it signals an error that names the test, and runs nothing.
+
+A suite can hold two instances of one test, or one instance twice. This is not
+the same, because a test can keep something in its instance. The run says which of
+the two it was, and each replay does the same.
 
 When the time is over or the image stops, the run holds only the tests that
 began, and `interruption` says what happened. The last test has no result then.
 The tests that failed before keep their failure, with the statement. TestOrder
-reads the text of these statements in another copy.
+reads the text of these statements in another copy. When a method was compiled
+during the run, the other copy has another text for it. The failure then has no
+statement, and only the class of its exception is compared.
 
 First a copy lists the tests of the packages. The time limit holds for this copy
 too. When the list is not complete, `runPackages:` signals an error, and there is
@@ -125,6 +133,10 @@ test	SetTest	SetTest	testBad	1	testBad	failed	5	TestFailure	SetTest>>#testBad: s
   selector, its place among the tests with this class and selector, its name in
   a report, its result and its time in milliseconds. A failure adds the class of
   the exception, the statement of the test that failed, and the text.
+- `build` comes after a test only when the suite had several instances of this
+  test. `build	2` says that the test above is the second instance. The same test
+  with the same number is the same instance, which runs again. A report writes it
+  as `SetTest>>#testAdd (instance 2)`.
 
 The place is there for parametrized tests, which give several tests with one
 selector. In a field, a percent sign, a tab and the ends of lines are written
@@ -133,4 +145,5 @@ selector. In a field, a percent sign, a tab and the ends of lines are written
 The result is empty when it is not known.
 
 `writeTo:` replaces an older run, but no other file. It replaces a file only when
-the whole first line is the one above.
+the whole first line is the one above. It never writes a file whose name ends in
+`.image`, `.changes` or `.sources`.

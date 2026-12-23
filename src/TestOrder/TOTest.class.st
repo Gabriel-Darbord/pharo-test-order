@@ -5,6 +5,8 @@ The class that builds a test is not always the class of the test, and a parametr
 
 	TOTest className: 'SetTest' selector: 'testAdd'
 
+A suite can hold two instances of the same test. A class gives one of them each time that it builds its suite, so my `build` says from which of these times I come: 1 for the first one. Two of me with the same place and the same build in one suite are the same instance, which runs twice.
+
 Two of me are the same object only when they are the same place in an order: use `isSameTestAs:` to compare what they name.
 "
 Class {
@@ -15,7 +17,8 @@ Class {
 		'className',
 		'selector',
 		'index',
-		'label'
+		'label',
+		'build'
 	],
 	#category : 'TestOrder-Orders',
 	#package : 'TestOrder',
@@ -55,9 +58,33 @@ TOTest class >> named: aString [
 ]
 
 { #category : 'accessing' }
+TOTest >> build [
+
+	^ build
+]
+
+{ #category : 'accessing' }
+TOTest >> build: anInteger [
+
+	build := anInteger
+]
+
+{ #category : 'accessing' }
 TOTest >> builderName [
 
 	^ builderName
+]
+
+{ #category : 'copying' }
+TOTest >> builtAfter: tests [
+	"Answer me as a test that shares nothing with these: my class builds its suite again for me."
+
+	| builds |
+	builds := tests select: [ :each | each builderName = builderName ] thenCollect: [ :each | each build ].
+	builds ifEmpty: [ ^ self ].
+	^ self copy
+		  build: build + builds max;
+		  yourself
 ]
 
 { #category : 'introspection' }
@@ -74,21 +101,23 @@ TOTest >> index [
 
 { #category : 'comparing' }
 TOTest >> isNamed: aString [
-	"The text may leave out the #, and the parameters when it means any of the cases."
+	"The text may leave out the #, the number of the instance, and the parameters when it means any of the cases."
 
 	| wanted |
 	wanted := aString copyWithout: $#.
-	^ wanted = (self name copyWithout: $#) or: [
-			  wanted = ('>>' join: {
-					   className.
-					   selector }) ]
+	^ {
+		  self name.
+		  self nameOfPlace.
+		  ('>>' join: {
+				   className.
+				   selector }) } anySatisfy: [ :each | (each copyWithout: $#) = wanted ]
 ]
 
 { #category : 'comparing' }
 TOTest >> isSameTestAs: aTest [
 
 	^ className = aTest className and: [
-		  selector = aTest selector and: [ index = aTest index and: [ builderName = aTest builderName ] ] ]
+		  selector = aTest selector and: [ index = aTest index and: [ builderName = aTest builderName and: [ build = aTest build ] ] ] ]
 ]
 
 { #category : 'accessing' }
@@ -99,7 +128,19 @@ TOTest >> label [
 
 { #category : 'accessing' }
 TOTest >> name [
-	"The parameters are part of the name, and so is the position when nothing else tells two tests apart."
+	"The parameters are part of the name, and so is the number of the instance, when it is not the first one."
+
+	^ build = 1
+		  ifTrue: [ self nameOfPlace ]
+		  ifFalse: [
+				  '{1} (instance {2})' format: {
+						  self nameOfPlace.
+						  build } ]
+]
+
+{ #category : 'private' }
+TOTest >> nameOfPlace [
+	"The position is a part of it when nothing else tells two tests apart."
 
 	^ String streamContents: [ :stream |
 			  stream << className << '>>#' << label.
@@ -125,5 +166,6 @@ TOTest >> setBuilderName: aBuilderName className: aClassName selector: aSelector
 	className := aClassName asString.
 	selector := aSelector asString.
 	index := anInteger.
-	label := aString asString
+	label := aString asString.
+	build := 1
 ]

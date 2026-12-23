@@ -17,11 +17,13 @@ A planted case is a small test class whose victim, culprit and right answer are
 written in the class comment. There is one for each kind of failure: one
 culprit, two culprits that are both needed, two of which one is enough, a test
 that hides the failure, a shared resource, a parametrized test, a test with two
-parameters that have the same name, a culprit in
-another package, a subscription that stays, two subscriptions of which one
+parameters that have the same name, a culprit that is skipped, two instances of a
+test, one instance that runs twice, a culprit in another package, a subscription that stays, two subscriptions of which one
 decides, a victim that fails alone at one statement and after a culprit at another
 one with the same text, a victim that fails at random, a victim that fails alone,
-and a run that hangs.
+and a run that hangs. Three more classes are for the tests of the recorder and of
+the command: parameters that hold one object twice or two alike objects, a test
+that compiles the method of another one, and a victim that fails in a replay only.
 
 Their victims fail on purpose, and one of their tests never ends. So run
 `TestOrder-Tests`, which replays them in copies, and not the planted packages.
@@ -79,7 +81,7 @@ kinds stay, for these reasons:
   `= true`, because the variable can be `nil`; and a variable that only one value
   is given to, because the value is a mark that a test leaves.
 - Long or complex methods, where one loop reads lines of a file or runs copies
-  side by side; many arguments, where a test has five parts that name it; many
+  side by side; many arguments, where a test has several parts that name it; many
   variables, where an investigation keeps what each of its steps found and a log
   what each kind of line says; and one short comma in a loop, which a stream
   would not make clearer.

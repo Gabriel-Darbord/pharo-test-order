@@ -126,6 +126,19 @@ TOPlantedCasesTest >> testCulpritThatLeavesTwoSubscriptions [
 ]
 
 { #category : 'tests' }
+TOPlantedCasesTest >> testCulpritThatSkips [
+
+	self
+		investigate: { ('Planted' -> #( 'TOPlantedSkippedTest>>#testAddsNumbers' 'TOPlantedSkippedTest>>#testLeavesMarkAndSkips'
+			    'TOPlantedSkippedTest>>#testNeedsNoMark' )) }
+		checking: [ :investigation |
+				self assert: investigation finds: #( 'TOPlantedSkippedTest>>#testLeavesMarkAndSkips' ).
+				self
+					assert: investigation
+					explains: #( 'The variable TOPlantedSkippedTest>>Mark: the value "nil" became "''left by a test''"' ) ]
+]
+
+{ #category : 'tests' }
 TOPlantedCasesTest >> testOneCulprit [
 
 	self
@@ -138,6 +151,16 @@ TOPlantedCasesTest >> testOneCulprit [
 				self
 					assert: investigation
 					explains: #( 'The variable TOPlantedOneCulpritTest>>Mark: the value "nil" became "''left by a test''"' ) ]
+]
+
+{ #category : 'tests' }
+TOPlantedCasesTest >> testOneInstanceThatRunsTwice [
+	"The culprit is the first run of the victim itself."
+
+	self
+		investigate: { ('Planted' -> #( 'TOPlantedInstanceTest>>#testIsAnotherInstance' 'TOPlantedOneCulpritTest>>#testAddsNumbers'
+			    'TOPlantedInstanceTest>>#testIsAnotherInstance' )) }
+		checking: [ :investigation | self assert: investigation finds: #( 'TOPlantedInstanceTest>>#testIsAnotherInstance' ) ]
 ]
 
 { #category : 'tests' }
@@ -244,6 +267,26 @@ TOPlantedCasesTest >> testTwoCulpritsThatAreBothNeeded [
 					finds: #( 'TOPlantedTwoCulpritsTest>>#testLeavesLeft' 'TOPlantedTwoCulpritsTest>>#testLeavesRight' ).
 				self assert: investigation explains: #( 'The variable TOPlantedTwoCulpritsTest class>>left: the value "nil" became "true"'
 					   'The variable TOPlantedTwoCulpritsTest class>>right: the value "nil" became "true"' ) ]
+]
+
+{ #category : 'tests' }
+TOPlantedCasesTest >> testTwoInstancesOfATest [
+	"The same tests as in testOneInstanceThatRunsTwice, but no instance runs twice."
+
+	self class repetitions timesRepeat: [
+			| test order investigation |
+			test := TOPlantedImage current testNamed: 'TOPlantedInstanceTest>>#testIsAnotherInstance'.
+			order := TOOrder suites: { (TOSuite named: 'Planted' tests: {
+						          test.
+						          (test builtAfter: { test }) }) }.
+			investigation := TOInvestigation
+				                 run: (TORun order: order)
+				                 victim: 'TOPlantedInstanceTest>>#testIsAnotherInstance (instance 2)'
+				                 replayer: self replayer.
+			investigation investigate.
+			self assert: investigation status equals: #notReproduced.
+			self assert: investigation whole isAlwaysPass.
+			self assert: ((self replayer logOfSnippet: (TOSnippet order: order)) verdictExpecting: nil) isPass ]
 ]
 
 { #category : 'tests' }

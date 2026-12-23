@@ -175,5 +175,5 @@ TOReportTest >> testUnstableHider [
 										        ifFalse: [ #sameFailure ] ] ] ].
 	self assert: text lines first equals: '# `B>>#testVictim` fails after other tests'.
 	self deny: (text includesSubstring: 'With one of these added to the list, the victim passes').
-	self assert: (text includesSubstring: 'the victim failed in the same way 1 of 2 times, passed 1 of 2 times')
+	self assert: (text includesSubstring: 'the victim failed in the same way 1 of 3 times, passed 2 of 3 times')
 ]

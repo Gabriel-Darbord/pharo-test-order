@@ -67,12 +67,17 @@ TOOrder >> hasSameTestsAs: anOrder [
 ]
 
 { #category : 'copying' }
-TOOrder >> insertingBeforeVictim: aCollection [
-	"The tests go into the suite of the victim, because a suite of their own would end the suite that the victim shares with the tests before it, and reset its resources."
+TOOrder >> insertingBeforeVictim: aCollection from: anOrder [
+	"The tests go into the suite of the victim, because a suite of their own would end the suite that the victim shares with the tests before it, and reset its resources. In anOrder, the tests of another suite share no instance with this one, so they must not do so here."
 
-	| last |
+	| last own added |
 	last := suites last.
-	^ self class suites: suites allButLast , { (last withTests: last tests allButLast , aCollection asArray , { last tests last }) }
+	own := (anOrder suites detect: [ :each | each tests identityIncludes: self victim ]) tests asIdentitySet.
+	added := aCollection collect: [ :each |
+			         (own includes: each)
+				         ifTrue: [ each ]
+				         ifFalse: [ each builtAfter: last tests ] ].
+	^ self class suites: suites allButLast , { (last withTests: last tests allButLast , added asArray , { last tests last }) }
 ]
 
 { #category : 'copying' }

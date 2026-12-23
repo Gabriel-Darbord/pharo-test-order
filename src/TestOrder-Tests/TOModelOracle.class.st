@@ -30,19 +30,19 @@ TOModelOracle >> doesReproduce: aSnippet [
 	^ true
 ]
 
-{ #category : 'accessing' }
-TOModelOracle >> rule: aBlock [
-
-	ruleBlock := aBlock
-]
-
 { #category : 'running' }
-TOModelOracle >> run: orders do: aBlock while: aCondition [
+TOModelOracle >> judge: orders do: aBlock while: aCondition [
 
 	orders withIndexDo: [ :each :index |
 			aCondition value ifFalse: [ ^ self ].
 			count := count + 1.
 			aBlock value: index value: (self verdictOn: (each testsBeforeVictim collect: [ :test | test name ] as: Array)) ]
+]
+
+{ #category : 'accessing' }
+TOModelOracle >> rule: aBlock [
+
+	ruleBlock := aBlock
 ]
 
 { #category : 'private' }

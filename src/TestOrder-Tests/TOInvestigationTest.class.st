@@ -136,7 +136,7 @@ TOInvestigationTest >> testHiderLimit [
 
 { #category : 'tests' }
 TOInvestigationTest >> testHiderThatIsNotStable [
-	"With test4 before the list, the victim passes and fails in turn. One run that passes does not show that test4 hides the failure."
+	"With test4 before the list, the victim passes and fails in turn. One run that passes does not show that test4 hides the failure. The run of the search counts too."
 
 	| count investigation |
 	count := 0.
@@ -155,7 +155,35 @@ TOInvestigationTest >> testHiderThatIsNotStable [
 	self assertEmpty: investigation hiders.
 	self assert: investigation unstableHiders size equals: 1.
 	self assert: (investigation unstableHiders first tests anySatisfy: [ :each | each name = 'C>>#test4' ]).
-	self assert: (investigation unstableHiders first tally countOf: #passes) equals: 2
+	self assert: (investigation unstableHiders first tally countOf: #passes) equals: 3
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testHiderThatWasInTheWholeList [
+	"The whole list fails each time at first, and later passes. To put test2 back in its place gives the whole list again, so the runs of both steps count."
+
+	| count run investigation tally |
+	count := 0.
+	run := TORun order: (self orderOf: { ('One' -> #( 'A>>#test1' 'A>>#test2' 'A>>#testVictim' )) }).
+	investigation := TOInvestigation run: run victim: 'A>>#testVictim' oracle: (TOModelOracle rule: [ :names |
+				                  names = #( 'A>>#test1' 'A>>#test2' ) ifTrue: [ count := count + 1 ].
+				                  (names isEmpty or: [
+					                   names = #( 'A>>#test2' ) or: [ names size = 2 and: [ names first = 'A>>#test1' and: [ count > 4 ] ] ] ])
+					                  ifTrue: [ #passes ]
+					                  ifFalse: [ #sameFailure ] ]).
+	investigation
+		repeats: 4;
+		explains: false;
+		investigate.
+	self assert: investigation finds: #( 'A>>#test1' ).
+	self assertEmpty: investigation hiders.
+	self assert: (self placesOf: investigation unstableHiders) equals: { ('right before the victim' -> #( 'A>>#test2' )) }.
+	tally := investigation unstableHiders first tally.
+	self assert: (tally countOf: #sameFailure) equals: 4.
+	self assert: (tally countOf: #passes) equals: 5.
+	self assert: investigation whole printString equals: tally printString.
+	self assert: ((TOReport on: investigation) contents includesSubstring:
+			 'the victim failed in the same way 4 of 9 times, passed 5 of 9 times. So the whole list does not always give the same result')
 ]
 
 { #category : 'tests' }
@@ -201,6 +229,15 @@ TOInvestigationTest >> testOtherFailureWithoutACulprit [
 	self assert: (self namesOf: investigation culprits) equals: #( 'A>>#test2' 'C>>#test4' ).
 	self assert: investigation status equals: #notConfirmed.
 	self deny: investigation isFound
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testRepeatsAtLeastOnce [
+	"Without a run there is nothing to say about the victim."
+
+	self
+		should: [ (TOInvestigation run: (TORun order: self order) victim: 'D>>#testVictim' oracle: TOModelOracle new) repeats: 0 ]
+		raise: TOError
 ]
 
 { #category : 'tests' }

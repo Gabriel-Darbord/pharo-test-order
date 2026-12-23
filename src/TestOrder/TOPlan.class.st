@@ -85,6 +85,7 @@ TOPlan >> writeOn: aStream [
 								each builderName.
 								each className.
 								each selector.
-								each index }
+								each index.
+								each build }
 						on: aStream ] ]
 ]

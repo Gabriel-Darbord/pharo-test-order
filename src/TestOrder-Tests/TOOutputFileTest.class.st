@@ -93,6 +93,22 @@ TOOutputFileTest >> testKeepsAnotherFile [
 ]
 
 { #category : 'tests' }
+TOOutputFileTest >> testKeepsTheFilesOfAnImage [
+	"The user can write any line in a changes file, also the one of a report, at its place."
+
+	| changes |
+	changes := self make: 'My.Changes' with: (String lf join: {
+				            'VERSION:1.0'.
+				            '"A comment'.
+				            TOReport thirdLine.
+				            'ends here."' }).
+	self should: [ (TOReport outputAt: changes) check ] raise: TOError.
+	self assert: changes contents lines size equals: 4.
+	#( 'new.image' 'new.changes' 'new.sources' ) do: [ :each |
+		self should: [ (TOReport outputAt: folder / each) check ] raise: TOError ]
+]
+
+{ #category : 'tests' }
 TOOutputFileTest >> testNeedsTheFolderOfTheFile [
 	"To know it before the long work is better than after it."
 

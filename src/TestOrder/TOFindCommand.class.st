@@ -3,7 +3,8 @@ I am the subcommand `find`. I search which tests of a run make the victim fail, 
 
 	pharo Tools.image testorder find --image Pharo.image --run all.run --victim 'FooTest>>#testBar' --workers 4 --report report.md --snippet snippet.st
 
-Without `--victim`, the run must have one failure only. The files to write are checked before the search, which can be long. The steps are printed as they end. I exit with an error when I found no list.
+Without `--victim`, the run must have one failure only. The files to write are checked before the search, which can be long. The steps are printed as they end. I exit with an error when I found no list, and when the snippet does not reproduce the failure. Such a snippet is not written.
+
 "
 Class {
 	#name : 'TOFindCommand',
@@ -54,7 +55,10 @@ TOFindCommand >> run [
 	investigation investigate.
 	self writeReportOf: investigation to: report.
 	investigation isFound ifFalse: [ ^ self context exitFailure: 'No list of tests was found' ].
-	snippet ifNotNil: [ self write: investigation snippet source to: snippet ]
+	snippet ifNil: [ ^ self ].
+	investigation snippetFails ifFalse: [
+		^ self context exitFailure: 'The snippet was not written, because the victim does not fail in the same way when it runs' ].
+	self write: investigation snippet source to: snippet
 ]
 
 { #category : 'execution' }

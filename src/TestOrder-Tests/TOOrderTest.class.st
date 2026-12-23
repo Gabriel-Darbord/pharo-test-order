@@ -46,11 +46,36 @@ TOOrderTest >> testGroups [
 ]
 
 { #category : 'tests' }
+TOOrderTest >> testInsertingBeforeVictimKeepsTheInstancesApart [
+	"The first test is in both suites, so two instances of it ran. In one suite, they must not become one."
+
+	| order added |
+	order := self order.
+	added := order insertingBeforeVictim: order suites first tests from: order.
+	self assert: (added suites second tests collect: [ :each | each name -> each build ] as: Array) equals: {
+			('A>>#testOne' -> 1).
+			('A>>#testOne (instance 2)' -> 2).
+			('B>>#testOne' -> 1).
+			('A>>#testTwo (instance 2)' -> 2).
+			('C>>#testVictim' -> 1) }
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testInsertingBeforeVictimPutsATestBack [
+	"The two tests before the victim shared their instances with it already."
+
+	| order |
+	order := self orderOf: { ('One' -> #( 'A>>#testOne' 'A>>#testTwo' 'A>>#testVictim' )) }.
+	self assert:
+		(((order without: { order tests second }) insertingBeforeVictim: { order tests second } from: order) hasSameTestsAs: order)
+]
+
+{ #category : 'tests' }
 TOOrderTest >> testInsertingBeforeVictimStaysInItsSuite [
 
 	| order added |
 	order := self order.
-	added := order insertingBeforeVictim: { order tests second }.
+	added := order insertingBeforeVictim: { order tests second } from: order.
 	self assert: added suites size equals: 2.
 	self assert: (self namesOf: added suites second tests) equals: #( 'A>>#testOne' 'B>>#testOne' 'C>>#testVictim' )
 ]

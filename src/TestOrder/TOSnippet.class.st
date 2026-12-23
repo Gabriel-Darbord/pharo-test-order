@@ -95,18 +95,20 @@ TOSnippet >> quoted: aString [
 
 { #category : 'writing' }
 TOSnippet >> runningCode [
+	"Like TOImageScript, build the suite of a class once, and once more for each other instance. A test before the last one may end in each way that TOImageScript>>outcomeFor: knows."
 
 	^ ') in: [ :suites |
 	suites do: [ :suite |
-		| cases |
+		| built cases |
+		built := Dictionary new.
 		cases := suite collect: [ :row |
-			((Smalltalk globals at: row first asSymbol) buildSuite tests select: [ :each |
-				each class name = row second and: [ each selector = row third asSymbol ] ]) at: row fourth ].
+			((built at: { row first. row fifth } ifAbsentPut: [ (Smalltalk globals at: row first asSymbol) buildSuite tests ])
+				select: [ :each | each class name = row second and: [ each selector = row third asSymbol ] ]) at: row fourth ].
 		[ CurrentExecutionEnvironment runTestsBy: [
-			cases do: [ :each |
-				(suite == suites last and: [ each == cases last ])
+			cases withIndexDo: [ :each :index |
+				(suite == suites last and: [ index = cases size ])
 					ifTrue: [ each runCaseManaged ]
-					ifFalse: [ [ each runCaseManaged ] on: Error, TestFailure, Halt do: [ :failure | failure return ] ] ] ] ]
+					ifFalse: [ [ each runCaseManaged ] on: Error, TestFailure, Halt, TestSkipped do: [ :ended | ended return ] ] ] ] ]
 			ensure: [ (cases flatCollect: [ :each | each resources asArray ]) asSet do: [ :each | each reset ] ] ] ].
 ''passed''
 '
@@ -136,7 +138,7 @@ TOSnippet >> writeOn: aStream [
 				lf ].
 	aStream
 		<<
-			'"Each row: the class that builds the test, the class of the test, its selector, and its place among those with this selector."';
+			'"Each row: the class that builds the test, the class of the test, its selector, its place among those with this selector, and which instance of it."';
 		lf;
 		<< '#(';
 		lf.
@@ -165,6 +167,8 @@ TOSnippet >> writeSuite: aSuite on: aStream [
 				print: each selector asString;
 				space;
 				print: each index;
+				space;
+				print: each build;
 				<< ' )';
 				lf ].
 	aStream

@@ -137,6 +137,7 @@ TOReplayer >> limit [
 { #category : 'accessing' }
 TOReplayer >> limit: seconds [
 
+	seconds < 1 ifTrue: [ TOError signal: 'A run needs a second at least' ].
 	limit := seconds
 ]
 

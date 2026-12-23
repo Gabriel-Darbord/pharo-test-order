@@ -41,6 +41,36 @@ TOComparisonTest >> testLimit [
 ]
 
 { #category : 'tests' }
+TOComparisonTest >> testObjectOnBothSides [
+	"The first element is the same object in both arrays. It holds the second element of the first array, and not the one of the other array."
+
+	| inner outer |
+	inner := Object new.
+	outer := { inner }.
+	self assert: (self
+			 is: {
+					 outer.
+					 inner }
+			 sameAs: {
+					 outer.
+					 inner }).
+	self deny: (self
+			 is: {
+					 outer.
+					 inner }
+			 sameAs: {
+					 outer.
+					 Object new }).
+	self deny: (self
+			 is: {
+					 inner.
+					 outer }
+			 sameAs: {
+					 Object new.
+					 outer })
+]
+
+{ #category : 'tests' }
 TOComparisonTest >> testObjectsThatAreOnlyEqualToThemselves [
 
 	self assert: (self is: Semaphore new sameAs: Semaphore new).
@@ -60,6 +90,27 @@ TOComparisonTest >> testObjectsThatHoldThemselves [
 	self assert: (self is: one sameAs: other).
 	other at: 2 put: 5.
 	self deny: (self is: one sameAs: other)
+]
+
+{ #category : 'tests' }
+TOComparisonTest >> testPartnersStay [
+	"Each comparison knows the partners that the earlier ones found, and a comparison that fails leaves none."
+
+	| comparison one other |
+	comparison := TOComparison new.
+	one := Object new.
+	other := Object new.
+	self deny: (comparison
+			 is: {
+					 one.
+					 1 }
+			 sameAs: {
+					 Object new.
+					 2 }).
+	self assert: (comparison is: one sameAs: other).
+	self assert: (comparison is: { one } sameAs: { other }).
+	self deny: (comparison is: { one } sameAs: { Object new }).
+	self deny: (comparison is: { Object new } sameAs: { other })
 ]
 
 { #category : 'tests' }
@@ -86,4 +137,31 @@ TOComparisonTest >> testValues [
 	self deny: (self is: 'abc' sameAs: 'abd').
 	self deny: (self is: 'abc' sameAs: 'abcd').
 	self deny: (self is: Object sameAs: String)
+]
+
+{ #category : 'tests' }
+TOComparisonTest >> testWhichObjectIsTheSameOne [
+	"The elements are alike in both arrays, and only one array holds the same object twice."
+
+	| shared |
+	shared := Object new.
+	self assert: (self
+			 is: {
+					 shared.
+					 shared }
+			 sameAs: (Array new: 2 withAll: Object new)).
+	self deny: (self
+			 is: {
+					 shared.
+					 shared }
+			 sameAs: {
+					 Object new.
+					 Object new }).
+	self deny: (self
+			 is: {
+					 Object new.
+					 Object new }
+			 sameAs: {
+					 shared.
+					 shared })
 ]

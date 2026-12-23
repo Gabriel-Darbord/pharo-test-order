@@ -48,7 +48,7 @@ During the search, TestOrder observes nothing but the results of the tests.
 ### 1. Is there something to find?
 
 The whole list and the victim alone are both replayed several times
-(`repeats:`).
+(`repeats:`, at least once).
 
 - The whole list never makes the victim fail, or always in another way than the
   run says: `#notReproduced`. Something else than the order decides, such as
@@ -93,6 +93,10 @@ tests in turn.
   way often ends here.
 - The same list gives different results: `#unstable`.
 
+Some lists run in more than one step. The list without a test, for example, can
+be one that the search already tried. When such a list gave another result in any
+step, all its runs count, not only the ones of this step.
+
 The report has the counts in each case. Only `#found` goes on to the next steps.
 
 This shows that no single test can be left out. It does not show that the list
@@ -110,12 +114,13 @@ victim then passes, it reduces the added tests to the ones that are needed for
 this. The list with these tests is replayed several times, as in the other steps.
 When the victim passes each time, they hide the failure, and the report names
 them. When it does not, the report names them apart, with the counts: nothing
-shows then that they hide anything.
+shows then that they hide anything. All the runs of the same list count here too,
+also those of the whole list in the first step. When the whole list gave different
+results in a later step, the report says that it is not stable.
 
 The tests of a suite are added together first. So a test whose effect is taken
 back by another one of its suite is not found. Each suite is tried once, so a
-test that hides the failure only now and then can be missed. When the run breaks
-with the
+test that hides the failure only now and then can be missed. When the run breaks with the
 tests of a suite, or the victim fails in another way, these tests cannot be
 judged, and the report names the suite. `hiderLimit:` says how many to look for
 in each of the two places.
@@ -163,5 +168,8 @@ The last test is not protected, so its failure opens a debugger, or ends the
 command line with an error. The snippet is itself run in a fresh copy of the
 image, which reads it as the command `st` of Pharo does. This command ends a piece
 of code at each exclamation mark, also inside a comment, so the snippet writes
-`%21` for the ones in the name of a suite or a test. TestOrder compares the failure as in the replays, with the statement that
-failed, and the report says whether the victim failed in the same way.
+`%21` for the ones in the name of a suite or a test. The snippet does what a
+replay does: an earlier test can fail or be skipped, and two instances of a test
+stay two instances. TestOrder compares the failure as in the replays, with the
+statement that failed, and the report says whether the victim failed in the same
+way. When it did not, the command `find` does not write the snippet.

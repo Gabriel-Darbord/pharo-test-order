@@ -15,6 +15,13 @@ TORecorderTest class >> resources [
 	^ { TOPlantedImage }
 ]
 
+{ #category : 'private' }
+TORecorderTest >> assert: aRun has: outcomes builds: numbers [
+
+	self assert: (aRun order tests collect: [ :each | (aRun resultOf: each) outcome ] as: Array) equals: outcomes.
+	self assert: (aRun order tests collect: [ :each | each build ] as: Array) equals: numbers
+]
+
 { #category : 'accessing' }
 TORecorderTest >> defaultTimeLimit [
 
@@ -25,6 +32,14 @@ TORecorderTest >> defaultTimeLimit [
 TORecorderTest >> namesIn: aRun [
 
 	^ aRun order tests collect: [ :each | each name ] as: Array
+]
+
+{ #category : 'private' }
+TORecorderTest >> record: cases [
+
+	^ self recorder runSuite: (TestSuite new
+			   addTests: cases;
+			   yourself)
 ]
 
 { #category : 'private' }
@@ -103,6 +118,19 @@ TORecorderTest >> testCasesOfAParametrizedTest [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testCasesThatHoldAlikeObjects [
+	"One pair holds an object twice, and the other one holds two. The names are the same."
+
+	| cases run |
+	cases := TOPlantedPairTest buildSuite tests.
+	self assert: cases first nameForReport equals: cases second nameForReport.
+	#( 1 'passed' 2 'failed' ) pairsDo: [ :index :outcome |
+			run := self record: { (cases at: index) }.
+			self assert: run order victim index equals: index.
+			self assert: (run resultOf: run order victim) outcome equals: outcome ]
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testCasesWithTheSameName [
 	"Both cases have the name testHasNoSignal(#semaphore->a Semaphore()), and only the second one fails. A suite shuffles its tests, so their order is not known."
 
@@ -129,6 +157,15 @@ TORecorderTest >> testMissingPackage [
 	self assert: recorder missing equals: #( 'No-Such-Tests' ).
 	self assert: (order suites collect: [ :each | each name ] as: Array) equals: #( 'TestOrder-Planted-Elsewhere' ).
 	self assert: order suites first seed equals: 5
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testOneInstanceTwice [
+
+	self
+		assert: (self record: (Array new: 2 withAll: (TOPlantedInstanceTest selector: #testIsAnotherInstance)))
+		has: #( 'passed' 'failed' )
+		builds: #( 1 1 )
 ]
 
 { #category : 'tests' }
@@ -285,6 +322,27 @@ TORecorderTest >> testRunThatIsStopped [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testRunThatIsStoppedAfterAMethodChanged [
+	"The method that failed is not the one that a fresh copy has, so its statement is not known. The text of the failure was written during the run."
+
+	| names replayer whole stopped result |
+	names := #( 'TOPlantedRecompiledTest>>#testCompilesTheVictim' 'TOPlantedRecompiledTest>>#testComparesTwoTexts' ).
+	whole := self recorder runOrder: (TOOrder suites: { (TOPlantedImage current suite: 'Planted' of: names) }).
+	self assert: ((whole resultOf: whole failures first) assertion endsWith: ': self assert: ''x'' equals: ''y''').
+	replayer := TOPlantedImage current replayer.
+	replayer limit: 5.
+	stopped := (TORecorder on: replayer) runOrder:
+		           (TOOrder suites:
+			            { (TOPlantedImage current suite: 'Planted' of: (names copyWith: 'TOPlantedHangingTest>>#testHangs')) }).
+	self assert: stopped isInterrupted.
+	self assert: stopped failures size equals: 1.
+	result := stopped resultOf: stopped failures first.
+	self assert: result assertion equals: ''.
+	self assert: result messageText equals: (whole resultOf: whole failures first) messageText.
+	self assert: ((whole resultOf: whole failures first) isSameFailureAs: result)
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testRunThatIsStoppedKeepsTheFailures [
 	"How a test failed is written when the run ends. Here it does not end, and the run must hold the same as one that does."
 
@@ -333,4 +391,15 @@ TORecorderTest >> testTestThatTheImageHasNot [
 	self assert: (self namesIn: run) equals: #( 'TOPlantedAloneTest>>#testAddsNumbers' ).
 	self assert: recorder missing equals: #( 'TOPlantedAloneTest>>#testIsNotThere' ).
 	self deny: run isInterrupted
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testTwoInstancesOfATest [
+
+	self
+		assert: (self record: {
+					 (TOPlantedInstanceTest selector: #testIsAnotherInstance).
+					 (TOPlantedInstanceTest selector: #testIsAnotherInstance) })
+		has: #( 'passed' 'passed' )
+		builds: #( 1 2 )
 ]

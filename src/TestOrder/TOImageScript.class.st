@@ -16,12 +16,13 @@ A plan is a text file. Each line is a list of fields separated by tabs, and the 
 
 	deprecations as errors
 	suite	name
-	test	number	builder class	class	selector	index
+	test	number	builder class	class	selector	index	build
 	do	action	argument ...
 
 The log uses the same form: `begin` and `end` lines around each test, a `failed` line before the `end` of a test that failed, `missing` for a test that the image has not, `failure` lines at the end, and `done` when the plan came to its end.
 
-The source of a failed statement is read after the last test, because reading can change what later tests see. So a `failed` line has only the places in the compiled methods, and the `failure` line has the text. When a run is stopped before its end, `writeTextsOfFailures:to:` finds the text from the places, in another copy.
+The source of a failed statement is read after the last test, because reading can change what later tests see. So a `failed` line has only the places in the compiled methods, and the `failure` line has the text. When a run is stopped before its end, `writeTextsOfFailures:to:` finds the text from the places, in another copy. A method that was compiled during the run is not in that copy, so the failure then has no text.
+
 "
 Class {
 	#name : 'TOImageScript',
@@ -87,13 +88,19 @@ TOImageScript >> casesBuiltBy: className [
 
 { #category : 'running' }
 TOImageScript >> casesOf: steps [
-	"Answer the test of each step, and nil for a step that is no test or a test that this image has not. A class builds its suite once, as in a normal run."
+	"Answer the test of each step, and nil for a step that is no test or a test that this image has not. A class builds its suite once, as in a normal run, and once more for each other instance of its tests that the suite holds."
 
 	| built |
 	built := Dictionary new.
 	^ steps asArray collect: [ :step |
 			  step first = 'test' ifTrue: [
-					  ((built at: step third ifAbsentPut: [ self casesBuiltBy: step third ])
+					  | cases |
+					  cases := built
+						           at: (' ' join: {
+									            step last.
+									            step third })
+						           ifAbsentPut: [ self casesBuiltBy: step third ].
+					  (cases
 						   at: ('>>' join: {
 									    step fourth.
 									    step fifth })
@@ -559,11 +566,12 @@ TOImageScript >> packagesMatching: patterns [
 
 { #category : 'failures' }
 TOImageScript >> placeOf: aContext [
-	"Answer the method, its size, which of its blocks was running or 0, and the position in the bytecodes. No source is read for this."
+	"Answer the method, its size, the place of its source, which of its blocks was running or 0, and the position in the bytecodes. No source is read for this."
 
 	^ ' ' join: {
 			  aContext homeMethod printString.
 			  aContext homeMethod size asString.
+			  aContext homeMethod sourcePointer asString.
 			  ((self blocksOf: aContext homeMethod) identityIndexOf: aContext method) asString.
 			  aContext executedPC asString }
 ]
@@ -891,21 +899,21 @@ TOImageScript >> textOfNode: aNode [
 
 { #category : 'failures' }
 TOImageScript >> textOfPlace: aPlace [
-	"Answer for a place what textOfFrame: answered for its frame, or an empty text when the method here is not the one that ran."
+	"Answer for a place what textOfFrame: answered for its frame, or an empty text when the method here is not the one that ran. A method that was compiled during the run has its source after the end of the changes file, as this image has it, so the place of the source tells the two apart. Without a source there is nothing to tell."
 
 	| parts method numbers |
 	parts := aPlace splitOn: Character space.
-	numbers := (parts last: 3) collect: [ :each | each asInteger ].
-	method := self methodNamed: (' ' join: (parts allButLast: 3)).
-	^ (method == nil or: [ method size ~= numbers first ])
+	numbers := (parts last: 4) collect: [ :each | each asInteger ].
+	method := self methodNamed: (' ' join: (parts allButLast: 4)).
+	^ (method == nil or: [ method size ~= numbers first or: [ numbers second = 0 or: [ method sourcePointer ~= numbers second ] ] ])
 		  ifTrue: [ '' ]
 		  ifFalse: [
 				  self
-					  textOfCode: (numbers second = 0
+					  textOfCode: (numbers third = 0
 							   ifTrue: [ method ]
-							   ifFalse: [ (self blocksOf: method) at: numbers second ])
+							   ifFalse: [ (self blocksOf: method) at: numbers third ])
 					  in: method
-					  pc: numbers third ]
+					  pc: numbers fourth ]
 ]
 
 { #category : 'state' }
