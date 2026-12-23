@@ -66,7 +66,7 @@ With this list, the victim failed in the same way 10 of 10 times.
 
 - Without `MCPatchTest>>#testPatchContents`, the victim passed 10 of 10 times.
 
-After `MCPatchTest>>#testPatchContents`, 6 things in the image are not as they are without it.
+After `MCPatchTest>>#testPatchContents`, 7 things in the image are not as they are without it.
 
 This decides. When only this is undone, right before the victim, the victim passed 10 of 10 times:
 
