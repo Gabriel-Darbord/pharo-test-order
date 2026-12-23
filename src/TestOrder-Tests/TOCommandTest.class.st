@@ -79,6 +79,16 @@ TOCommandTest >> tearDown [
 ]
 
 { #category : 'tests' }
+TOCommandTest >> testErrorCleansUpBeforeTheExit [
+	"The image quits at once, so the copies must be deleted before."
+
+	| command |
+	command := TOBrokenCommand new.
+	command execute.
+	self assert: command wasCleanAtExit
+]
+
+{ #category : 'tests' }
 TOCommandTest >> testFind [
 
 	| report |

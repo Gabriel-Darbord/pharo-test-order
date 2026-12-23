@@ -48,11 +48,15 @@ TOCommand class >> specificationNamed: aSymbol [
 
 { #category : 'execution' }
 TOCommand >> execute [
-	"Every error that a user can cause has a text for the user, which Clap prints. The others keep their stack."
+	"Every error that a user can cause has a text for the user, which Clap prints. The others keep their stack. The image quits at once when I ask for it, so I leave the handler first: then the copies are deleted."
 
-	[ self run ]
-		on: TOError , FileException
-		do: [ :error | self context exitFailure: error messageText ]
+	| failure |
+	failure := [
+		           self run.
+		           nil ]
+		           on: TOError , FileException
+		           do: [ :error | error return: error messageText ].
+	failure ifNotNil: [ self context exitFailure: failure ]
 ]
 
 { #category : 'options' }
