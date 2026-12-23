@@ -17,6 +17,8 @@ The issue names four builds of pull requests that failed. Their consoles and
 their JUnit reports give the exact order of all the packages and all the tests.
 Tests that the image of build 319 does not have were left out: at most 37 tests
 of a run, and none before the victim.
+One package, `System-Object Events-Tests`, has no report in any of the four
+builds. It runs after the victim, so it does not change the answers.
 
 The victim alone passes. Each of the four orders, up to the victim, makes it
 fail in the same way, each time that it is replayed. So the failure can be seen
@@ -86,6 +88,18 @@ before the victim, the victim passes:
 - `MCFileInTest>>#testStWriter`
 - `MCMczInstallerTest>>#testInstallFromFile`
 - `MCMczInstallerTest>>#testInstallFromStream`
+
+Two pairs of tests do the same, when they run one after the other there:
+
+- `MCStWriterTest>>#testInitializerDefinition` and then
+  `MCPackageTest>>#testUnloadWithAdditionalTracking`
+- `MCSerializationTest>>#testStSerialization` and then
+  `MCPackageTest>>#testUnload`
+
+TestOrder tried the tests of all the 266 packages of the run. In this place it
+stopped at the first five answers, which is its limit when no other is given. When
+the tests of a package run before the list instead, none of them hides the
+failure.
 
 So the victim fails only when a culprit runs before it and nothing repairs the
 stamp in between.

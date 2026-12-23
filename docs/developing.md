@@ -68,13 +68,15 @@ kinds stay, for these reasons:
   Pharo; `== nil`, because an unknown object must not receive a message;
   `methodDict`, because reading a method in another way can change the image; no
   guard clause, because an answer in the middle of a method cannot be written as
-  a block; `do:` with several actions in its block.
+  a block; `do:` with several actions in its block; many methods, because the
+  code of a copy is one class.
 - In `TOBrokenScript`: everything, because it breaks the rules on purpose.
 - In `TOWrappedMethod`: `methodDict`, because it takes the place of methods, as a
   coverage tool does.
 - In the planted packages: test classes outside a package named `-Tests`,
   because these tests fail by design and must not run with the others; and
-  `= true`, because the variable can be `nil`.
+  `= true`, because the variable can be `nil`; and a variable that only one value
+  is given to, because the value is a mark that a test leaves.
 - Long or complex methods, where one loop reads lines of a file or runs copies
   side by side; many arguments or variables, where a test has five parts that
   name it; and one short comma in a loop, which a stream would not make clearer.
