@@ -59,6 +59,26 @@ TOReplayerTest >> testCopiesAreDeleted [
 ]
 
 { #category : 'tests' }
+TOReplayerTest >> testFolderThatIsThereIsKept [
+	"The replayer refuses a folder that it did not make, and must not delete it either."
+
+	| folder marker |
+	#( 1 2 3 )
+		with: {
+				[ replayer list: #(  ) ].
+				[ replayer logOf: (TOPlan order: (self orderOf: #( 'TOPlantedAloneTest>>#testAddsNumbers' ))) ].
+				[ replayer logOfSnippet: (TOSnippet order: (self orderOf: #( 'TOPlantedAloneTest>>#testAddsNumbers' ))) ] }
+		do: [ :number :action |
+				folder := replayer folder / ('copy-' , number asString).
+				folder ensureCreateDirectory.
+				marker := folder / 'mine.txt'.
+				marker writeStreamDo: [ :stream | stream << 'mine' ].
+				[
+					self should: action raise: TOError.
+					self assert: marker exists ] ensure: [ replayer folder ensureDeleteAll ] ]
+]
+
+{ #category : 'tests' }
 TOReplayerTest >> testImageIsOnlyRead [
 
 	| before |
@@ -103,6 +123,61 @@ TOReplayerTest >> testRunsAreStoppedWhenTheAnswerIsKnown [
 		while: [ ended isEmpty ].
 	self assert: ended asArray equals: #( 2 ).
 	self deny: replayer folder exists
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSameTextAtAnotherPlace [
+	"The two failed assertions of the victim have the same text."
+
+	| alone |
+	alone := (self verdictOf: #( 'TOPlantedTwiceTest>>#testChecksTwice' ) expecting: nil) result.
+	self assert: alone assertion equals: 'TOPlantedTwiceTest>>#testChecksTwice: self assert: right (number 1 of 2)'.
+	self assert:
+		(self verdictOf: #( 'TOPlantedTwiceTest>>#testLeavesMark' 'TOPlantedTwiceTest>>#testChecksTwice' ) expecting: alone)
+			isOtherFailure
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSnippetFailsInAnotherWay [
+	"The exception, the class and the selector are the ones that are expected, and only the assertion is another one."
+
+	| expected snippet |
+	expected := (self verdictOf: #( 'TOPlantedTwiceTest>>#testLeavesMark' 'TOPlantedTwiceTest>>#testChecksTwice' ) expecting: nil)
+		            result.
+	snippet := TOSnippet order: (self orderOf: #( 'TOPlantedTwiceTest>>#testChecksTwice' )).
+	self assert: ((replayer logOfSnippet: snippet) verdictExpecting: expected) isOtherFailure.
+	self deny: ((TOOracle on: replayer)
+			 expected: expected;
+			 doesReproduce: snippet)
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSnippetFailsInTheSameWay [
+
+	| names snippet |
+	names := #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	snippet := TOSnippet order: (self orderOf: names).
+	self assert: ((replayer logOfSnippet: snippet) verdictExpecting: (self verdictOf: names expecting: nil) result) isReproduction
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSnippetPasses [
+
+	| snippet |
+	snippet := TOSnippet order: (self orderOf: #( 'TOPlantedOneCulpritTest>>#testNeedsNoMark' )).
+	self assert: ((replayer logOfSnippet: snippet) verdictExpecting: nil) isPass
+]
+
+{ #category : 'tests' }
+TOReplayerTest >> testSnippetThatBreaks [
+	"The image has no such class, so the code fails before its last test."
+
+	| snippet verdict |
+	snippet := TOSnippet order:
+		           (TOOrder suites: { (TOSuite named: 'One' tests: { (TOTest named: 'TOPlantedNothingTest>>#testNothing') }) }).
+	verdict := (replayer logOfSnippet: snippet) verdictExpecting: nil.
+	self assert: verdict isBroken.
+	self assert: (verdict reason includesSubstring: 'the snippet failed outside of its last test')
 ]
 
 { #category : 'tests' }

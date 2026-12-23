@@ -41,13 +41,20 @@ Metacello new
 Smalltalk snapshot: true andQuit: false
 ```
 
-Then record a run, and ask why one of its tests fails:
+When that is done, run the next code on its own. A copy of the image goes on
+with the code that was running when the image was saved, so do not put the two
+parts together. This code runs three tests in a given order, and asks why the
+last one fails:
 
 ```smalltalk
-| replayer run investigation |
+| replayer order run investigation |
 replayer := TOReplayer image: Smalltalk imageFile asFileReference.
 replayer workers: 4.
-run := (TORecorder on: replayer) runSuite: TOPlantedOneCulpritTest buildSuite.
+order := TOOrder suites: { TOSuite named: 'Planted' tests: {
+	TOTest className: 'TOPlantedOneCulpritTest' selector: 'testAddsNumbers'.
+	TOTest className: 'TOPlantedOneCulpritTest' selector: 'testLeavesMark'.
+	TOTest className: 'TOPlantedOneCulpritTest' selector: 'testNeedsNoMark' } }.
+run := (TORecorder on: replayer) runOrder: order.
 investigation := TOInvestigation
 	run: run
 	victim: 'TOPlantedOneCulpritTest>>#testNeedsNoMark'
@@ -69,6 +76,9 @@ This decides. When only this is undone, right before the victim, the victim pass
 
 - The variable TOPlantedOneCulpritTest>>Mark: the value "nil" became "'left by a test'"
 ```
+
+`runPackages:` records whole packages in the order that the image gives them:
+see [Runs](docs/runs.md).
 
 The same work from a shell, for packages of your own:
 

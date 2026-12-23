@@ -52,16 +52,19 @@ TOInvestigationTest >> testAnotherFailureIsNoReproduction [
 
 { #category : 'tests' }
 TOInvestigationTest >> testBrokenRunIsNoReproduction [
+	"Two tests are left, and without one of them the run breaks. So nothing shows that the victim passes without it."
 
-	self
-		assert: (self investigate: [ :names |
-					 names size = 1
-						 ifTrue: [ #broke ]
-						 ifFalse: [
-								 (names includes: 'C>>#test4')
-									 ifTrue: [ #sameFailure ]
-									 ifFalse: [ #passes ] ] ]) culprits size
-		equals: 2
+	| investigation |
+	investigation := self investigate: [ :names |
+			                 names size = 1
+				                 ifTrue: [ #broke ]
+				                 ifFalse: [
+						                 (names includes: 'C>>#test4')
+							                 ifTrue: [ #sameFailure ]
+							                 ifFalse: [ #passes ] ] ].
+	self assert: investigation culprits size equals: 2.
+	self assert: investigation final isAlwaysReproduction.
+	self assert: investigation status equals: #notConfirmed
 ]
 
 { #category : 'tests' }
@@ -92,6 +95,22 @@ TOInvestigationTest >> testHiderAfterTheVictimIsFound [
 ]
 
 { #category : 'tests' }
+TOInvestigationTest >> testHiderInAnotherSuite [
+	"Nothing of the suite One is left in the list, and its test1 repairs what test4 breaks."
+
+	| investigation |
+	investigation := self investigate: [ :names |
+			                 (names lastIndexOf: 'C>>#test4') > (names lastIndexOf: 'A>>#test1')
+				                 ifTrue: [ #sameFailure ]
+				                 ifFalse: [ #passes ] ].
+	self assert: investigation finds: #( 'C>>#test4' ).
+	self
+		assert: (investigation hiders collect: [ :each | each key -> (self namesOf: each value) ] as: Array)
+		equals: { ('right before the victim' -> #( 'A>>#test1' )) }.
+	self assert: investigation hasAllHiders
+]
+
+{ #category : 'tests' }
 TOInvestigationTest >> testHiderLimit [
 	"Any other test hides the failure, so there are more hiders than the limit."
 
@@ -111,6 +130,23 @@ TOInvestigationTest >> testHiderLimit [
 ]
 
 { #category : 'tests' }
+TOInvestigationTest >> testHidersThatCannotBeTried [
+	"With the tests of the suite One right before the victim, the run breaks: nobody knows whether one of them hides the failure."
+
+	| investigation |
+	investigation := self investigate: [ :names |
+			                 (names includes: 'C>>#test4')
+				                 ifFalse: [ #passes ]
+				                 ifTrue: [
+						                 (names lastIndexOf: 'A>>#test1') > (names lastIndexOf: 'C>>#test4')
+							                 ifTrue: [ #broke ]
+							                 ifFalse: [ #sameFailure ] ] ].
+	self assert: investigation finds: #( 'C>>#test4' ).
+	self assertEmpty: investigation hiders.
+	self deny: investigation hasAllHiders
+]
+
+{ #category : 'tests' }
 TOInvestigationTest >> testOneCulprit [
 
 	| investigation |
@@ -122,6 +158,20 @@ TOInvestigationTest >> testOneCulprit [
 	self assert: (self namesOf: investigation finalOrder tests) equals: #( 'C>>#test4' 'D>>#testVictim' ).
 	self assert: investigation leftOut size equals: 1.
 	self assert: investigation leftOut first isAlwaysPass
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testOtherFailureWithoutACulprit [
+	"Each of the two tests alone makes the victim fail in another way."
+
+	| investigation |
+	investigation := self investigate: [ :names |
+			                 | found |
+			                 found := names count: [ :each | #( 'A>>#test2' 'C>>#test4' ) includes: each ].
+			                 #( #passes #otherFailure #sameFailure ) at: found + 1 ].
+	self assert: (self namesOf: investigation culprits) equals: #( 'A>>#test2' 'C>>#test4' ).
+	self assert: investigation status equals: #notConfirmed.
+	self deny: investigation isFound
 ]
 
 { #category : 'tests' }
@@ -181,12 +231,39 @@ TOInvestigationTest >> testUnstableShortList [
 ]
 
 { #category : 'tests' }
+TOInvestigationTest >> testUnstableWithoutACulprit [
+	"The list always fails, and without its culprit the runs pass and break in turn."
+
+	| count |
+	count := 0.
+	self
+		assert: (self investigate: [ :names |
+					 (names includesAll: #( 'A>>#test2' 'C>>#test4' ))
+						 ifTrue: [ #sameFailure ]
+						 ifFalse: [
+								 count := count + 1.
+								 (names isEmpty or: [ count odd ])
+									 ifTrue: [ #passes ]
+									 ifFalse: [ #broke ] ] ]) status
+		equals: #unstable
+]
+
+{ #category : 'tests' }
 TOInvestigationTest >> testVictimFailsAlone [
 
 	| investigation |
 	investigation := self investigate: [ :names | #sameFailure ].
 	self assert: investigation status equals: #failsAlone.
 	self assert: investigation oracle count equals: 8
+]
+
+{ #category : 'tests' }
+TOInvestigationTest >> testVictimFailsAloneInAnotherWay [
+	"The victim never passes, so no list of tests can be the reason of its failure."
+
+	| investigation |
+	investigation := self investigate: [ :names | names ifEmpty: [ #otherFailure ] ifNotEmpty: [ #sameFailure ] ].
+	self assert: investigation status equals: #failsAlone
 ]
 
 { #category : 'tests' }

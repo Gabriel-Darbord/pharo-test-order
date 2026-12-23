@@ -66,6 +66,19 @@ TORunTest >> testFileOnTheDisk [
 ]
 
 { #category : 'tests' }
+TORunTest >> testInterruptedRun [
+
+	| run copy |
+	run := self sampleRun.
+	self deny: run isInterrupted.
+	self deny: ((self textOf: run) includesSubstring: 'interrupted').
+	run interruption: 'the time was over'.
+	copy := (TORunFormat on: (self textOf: run) readStream) read.
+	self assert: copy isInterrupted.
+	self assert: copy interruption equals: 'the time was over'
+]
+
+{ #category : 'tests' }
 TORunTest >> testMissingFile [
 
 	self should: [ TORun readFrom: FileSystem memory / 'nothing.run' ] raise: TOError

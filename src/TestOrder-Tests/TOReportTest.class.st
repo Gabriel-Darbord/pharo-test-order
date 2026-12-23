@@ -16,16 +16,35 @@ TOReportTest >> assert: aString hasLine: aLine [
 ]
 
 { #category : 'private' }
-TOReportTest >> reportWhere: aBlock [
+TOReportTest >> order [
 
-	| order investigation |
-	order := self orderOf: { ('One' -> #( 'A>>#test1' 'A>>#test2' 'B>>#test3' 'B>>#testVictim' )) }.
-	investigation := TOInvestigation run: (TORun order: order) victim: 'B>>#testVictim' oracle: (TOModelOracle rule: aBlock).
+	^ self orderOf: { ('One' -> #( 'A>>#test1' 'A>>#test2' 'B>>#test3' 'B>>#testVictim' )) }
+]
+
+{ #category : 'private' }
+TOReportTest >> reportOf: aRun withFailure: aResult where: aBlock [
+
+	| investigation |
+	aResult ifNotNil: [ aRun resultOf: aRun order victim put: aResult ].
+	investigation := TOInvestigation run: aRun victim: 'B>>#testVictim' oracle: (TOModelOracle rule: aBlock).
 	investigation
 		repeats: 2;
 		explains: false;
 		investigate.
 	^ (TOReport on: investigation) contents
+]
+
+{ #category : 'private' }
+TOReportTest >> reportOfRunWithFailureWhere: aBlock [
+	"The run says how the victim failed."
+
+	^ self reportOf: (TORun order: self order) withFailure: self failure where: aBlock
+]
+
+{ #category : 'private' }
+TOReportTest >> reportWhere: aBlock [
+
+	^ self reportOf: (TORun order: self order) withFailure: nil where: aBlock
 ]
 
 { #category : 'tests' }
@@ -41,6 +60,15 @@ TOReportTest >> testFailsAlone [
 	text := self reportWhere: [ :names | #sameFailure ].
 	self assert: text lines first equals: '# `B>>#testVictim` fails without any other test'.
 	self deny: (text includesSubstring: '```')
+]
+
+{ #category : 'tests' }
+TOReportTest >> testFailsAloneInAnotherWay [
+
+	| text |
+	text := self reportWhere: [ :names | names ifEmpty: [ #otherFailure ] ifNotEmpty: [ #sameFailure ] ].
+	self assert: text lines first equals: '# `B>>#testVictim` fails without any other test'.
+	self assert: (text includesSubstring: 'it fails in another way than with the whole list')
 ]
 
 { #category : 'tests' }
@@ -61,9 +89,45 @@ TOReportTest >> testFound [
 ]
 
 { #category : 'tests' }
+TOReportTest >> testInterruptedRun [
+
+	| run |
+	run := TORun order: self order.
+	run interruption: 'the time limit was reached'.
+	self
+		assert: (self reportOf: run withFailure: nil where: [ :names | #passes ])
+		hasLine: '- The run did not come to its end: the time limit was reached'
+]
+
+{ #category : 'tests' }
+TOReportTest >> testNotConfirmed [
+	"Without one of the two tests, the victim fails in another way, so nothing shows that it passes then."
+
+	| text |
+	text := self reportWhere: [ :names |
+		        #( #passes #otherFailure #sameFailure ) at: (names count: [ :each | #( 'A>>#test1' 'B>>#test3' ) includes: each ]) + 1 ].
+	self assert: text lines first equals: '# `B>>#testVictim` fails after other tests, but the list is not confirmed'.
+	self assert: text hasLine: '- Without `A>>#test1`, the victim failed in another way 2 of 2 times.'.
+	self assert: text hasLine: '## The last list, which is not confirmed'
+]
+
+{ #category : 'tests' }
 TOReportTest >> testNotReproduced [
 
 	self assert: (self reportWhere: [ :names | #passes ]) lines first equals: '# `B>>#testVictim` did not fail again'
+]
+
+{ #category : 'tests' }
+TOReportTest >> testNotReproducedButFailed [
+	"The victim fails each time, but not as the run says. The report must not say that it passed."
+
+	| text |
+	text := self reportOfRunWithFailureWhere: [ :names | names ifEmpty: [ #passes ] ifNotEmpty: [ #otherFailure ] ].
+	self assert: text lines first equals: '# `B>>#testVictim` does not fail in the way of the run'.
+	self deny: (text includesSubstring: 'The victim passed').
+	self assert:
+		(text includesSubstring: 'The victim failed each time that the whole list was replayed, but not in the way that the run says').
+	self assert: text hasLine: '- The whole list, up to the victim: the victim failed in another way 2 of 2 times.'
 ]
 
 { #category : 'tests' }

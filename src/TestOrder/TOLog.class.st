@@ -19,7 +19,8 @@ Class {
 		'isTimedOut',
 		'state',
 		'exitCode',
-		'output'
+		'output',
+		'begun'
 	],
 	#category : 'TestOrder-Replay',
 	#package : 'TestOrder',
@@ -37,18 +38,26 @@ TOLog class >> order: anOrder readFrom: aFileReference [
 
 { #category : 'converting' }
 TOLog >> asRun [
-	"Answer the run that I tell about, with the resources that its suites used."
+	"Answer the run that I tell about, with the resources that its suites used. A test that did not begin is not a part of the run."
 
-	| run tests |
-	run := TORun order: (TOOrder suites: (order suites withIndexCollect: [ :each :index |
-					         (TOSuite named: each name tests: each tests resources: (resources at: index ifAbsent: [ #(  ) ]))
-						         seed: each seed;
-						         yourself ])).
+	| run whole tests |
+	whole := TOOrder suites: (order suites withIndexCollect: [ :each :index |
+				          (TOSuite named: each name tests: each tests resources: (resources at: index ifAbsent: [ #(  ) ]))
+					          seed: each seed;
+					          yourself ]).
+	run := TORun order: (whole keeping: self begunTests).
 	run imageVersion: imageVersion.
 	run vmVersion: vmVersion.
+	isDone ifFalse: [ run interruption: self reasonOfBreak ].
 	tests := order tests.
 	results keysAndValuesDo: [ :number :result | run resultOf: (tests at: number) put: result ].
 	^ run
+]
+
+{ #category : 'accessing' }
+TOLog >> begunTests [
+
+	^ begun asArray sort collect: [ :each | order tests at: each ]
 ]
 
 { #category : 'accessing' }
@@ -69,10 +78,12 @@ TOLog >> initialize [
 	super initialize.
 	results := Dictionary new.
 	missing := Set new.
+	begun := Set new.
 	resources := OrderedCollection new.
 	imageVersion := ''.
 	vmVersion := ''.
-	isDone := false
+	isDone := false.
+	isTimedOut := false
 ]
 
 { #category : 'accessing' }
@@ -148,7 +159,9 @@ TOLog >> readLine: fields [
 	word = 'image' ifTrue: [ imageVersion := fields second ].
 	word = 'vm' ifTrue: [ vmVersion := fields second ].
 	word = 'suite' ifTrue: [ resources add: (fields allButFirst: 2) ].
-	word = 'begin' ifTrue: [ runningNumber := fields second asInteger ].
+	word = 'begin' ifTrue: [
+			runningNumber := fields second asInteger.
+			begun add: runningNumber ].
 	word = 'missing' ifTrue: [ missing add: fields second asInteger ].
 	word = 'broken' ifTrue: [ brokenText := fields second ].
 	(word = 'end' and: [ fields size = 4 ]) ifTrue: [

@@ -2,6 +2,8 @@
 I am the subcommand `record`. I run the tests of packages in a copy of an image, and write the run in a file.
 
 	pharo Tools.image testorder record --image Pharo.image --packages 'Kernel-Tests,Collections-.*' --run all.run
+
+When the run stops before its end, I write the tests that began and exit with an error.
 "
 Class {
 	#name : 'TORecordCommand',
@@ -26,11 +28,13 @@ TORecordCommand class >> specification [
 { #category : 'execution' }
 TORecordCommand >> run [
 
-	| recorder run |
+	| recorder output |
 	recorder := TORecorder on: self replayer.
 	recorder deprecationsAsErrors: (self hasFlag: #'deprecations-as-errors').
 	(self number: #seed ifAbsent: [ nil ]) ifNotNil: [ :seed | recorder seed: seed ].
-	self fileAt: #run.
-	run := recorder runPackages: (($, split: (self option: #packages)) collect: [ :each | each trimBoth ]).
-	self writeRun: run missing: recorder missing
+	output := self runOutput.
+	self
+		writeRunOf: recorder
+		to: output
+		from: (recorder runPackages: (($, split: (self option: #packages)) collect: [ :each | each trimBoth ]))
 ]

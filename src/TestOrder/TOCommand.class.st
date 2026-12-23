@@ -105,6 +105,16 @@ TOCommand >> option: aSymbol ifAbsent: aBlock [
 	^ aBlock value
 ]
 
+{ #category : 'options' }
+TOCommand >> outputAt: aSymbol for: aClass [
+	"Answer the file that this option names, or nil without the option. I check it now, before the long work, and it is checked again when it is written."
+
+	| output |
+	output := aClass outputAt: (self fileAt: aSymbol ifAbsent: [ ^ nil ]).
+	output check.
+	^ output
+]
+
 { #category : 'execution' }
 TOCommand >> print: aString [
 
@@ -113,6 +123,14 @@ TOCommand >> print: aString [
 				nextPutAll: aString asString;
 				lf;
 				flush ]
+]
+
+{ #category : 'execution' }
+TOCommand >> print: aString names: names [
+
+	names ifNotEmpty: [
+			self print: aString.
+			names do: [ :each | self print: String tab , each ] ]
 ]
 
 { #category : 'options' }
@@ -133,16 +151,28 @@ TOCommand >> run [
 	self printHelp
 ]
 
-{ #category : 'execution' }
-TOCommand >> writeRun: aRun missing: names [
+{ #category : 'options' }
+TOCommand >> runOutput [
+	"Answer the file for the run that the command makes. The option is required."
 
-	aRun writeTo: (self fileAt: #run).
+	self fileAt: #run.
+	^ self outputAt: #run for: TORun
+]
+
+{ #category : 'execution' }
+TOCommand >> writeRunOf: aRecorder to: anOutputFile from: aRun [
+
+	anOutputFile write: [ :stream | (TORunFormat on: stream) write: aRun ].
 	self print: ('{1} tests in {2} suites' format: {
 				 aRun order size.
 				 aRun order suites size }).
-	names ifNotEmpty: [ self print: ('{1} tests or packages are not in the image and were left out' format: { names size }) ].
+	self print: 'The image does not have these, which were left out:' names: aRecorder missing.
+	self
+		print: 'The build left no report of these packages, so the image gave the order of their tests:'
+		names: aRecorder packagesWithoutReport.
 	aRun failures do: [ :each |
 			self print: ('{1}: {2}' format: {
 						 (aRun resultOf: each) outcome.
-						 each name }) ]
+						 each name }) ].
+	aRun isInterrupted ifTrue: [ self context exitFailure: 'The run did not come to its end: ' , aRun interruption ]
 ]

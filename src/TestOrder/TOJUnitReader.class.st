@@ -27,6 +27,12 @@ TOJUnitReader class >> readFrom: aFileReference [
 		  yourself
 ]
 
+{ #category : 'testing' }
+TOJUnitReader >> hasReportOf: aSuiteName [
+
+	^ suites includesKey: aSuiteName
+]
+
 { #category : 'initialization' }
 TOJUnitReader >> initialize [
 

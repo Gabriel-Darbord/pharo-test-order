@@ -19,8 +19,16 @@ run := recorder runPackages: #( 'My-Tests' 'Other-.*' ).
 run writeTo: 'all.run' asFileReference
 ```
 
-`runSuite:` takes a suite in place of the packages. The tests of one suite share
+`runSuite:` takes a suite in place of the packages, in the order that the suite
+gives to its tests, and `runOrder:` takes an order. The tests of one suite share
 their resources, which are reset when the suite ends.
+
+A copy asks the class of a test to build the test again. So a suite cannot hold a
+test that its class does not build, such as a parametrized test with a value of
+your own. `runSuite:` then signals an error that names the test.
+
+When the time is over or the image stops, the run holds only the tests that
+began, and `interruption` says what happened. The last test has no result then.
 
 In the image that you work in:
 
@@ -54,7 +62,9 @@ recorder missing
   it orders the tests of each package. A report writes the name of a test after
   the test ran, and some tests change their name while they run. So TestOrder
   finds a test by its class, its selector and its place among those with the
-  same selector.
+  same selector. A build can fail to write the report of a package. The package
+  stays in the run, in the order that the image gives to its tests and without
+  results, and `packagesWithoutReport` names it.
 - Without the console, `runFromReports:` orders the packages by the time of day
   in the reports. This is wrong for a run that goes past midnight.
 
@@ -95,6 +105,8 @@ test	SetTest	SetTest	testAdd	1	testAdd	passed	3
 test	SetTest	SetTest	testBad	1	testBad	failed	5	TestFailure	SetTest>>#testBad: self assert: false	Assertion failed
 ```
 
+- `interrupted` comes after `vm`, only when the run stopped before its end. It says
+  why.
 - `suite` has a name and a seed, if there is one. The tests under it belong to
   it.
 - `resource` is a resource class that a test of the suite used. It is there to
@@ -109,3 +121,5 @@ selector. In a field, a percent sign, a tab and the ends of lines are written
 `%25`, `%09`, `%0A` and `%0D`.
 
 The result is empty when it is not known.
+
+`writeTo:` replaces an older run, but no other file.

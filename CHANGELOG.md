@@ -12,5 +12,7 @@
 - Explain what the culprit left changed in the image, and check which change
   decides by undoing it alone.
 - Write a report and a snippet that reproduces the failure.
+- Refuse to write a run, a report or a snippet over a file of another kind, such
+  as an image.
 - The command `testorder`, with `record`, `import` and `find`.
 - Pharo 13, 14 and 15.

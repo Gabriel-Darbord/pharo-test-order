@@ -145,10 +145,31 @@ TOReplayer >> logOf: aPlan [
 { #category : 'private' }
 TOReplayer >> logOf: aPlan in: aCopy [
 
+	^ [ self readLogOf: aPlan order in: aCopy ] ensure: [ self discard: aCopy ]
+]
+
+{ #category : 'running' }
+TOReplayer >> logOfSnippet: aSnippet [
+	"Run the code of the snippet in a copy, as it is. The log tells about its last test only."
+
+	| copy victim |
+	copy := self newCopy.
+	victim := {
+		          aSnippet order size.
+		          aSnippet victim className.
+		          aSnippet victim selector asString }.
 	^ [
-		  (TOLog order: aPlan order readFrom: aCopy folder / 'log.txt')
-			  noteEndOf: aCopy;
-			  yourself ] ensure: [ self discard: aCopy ]
+		  copy
+			  start: ((TOScriptWriter on: TOImageScript) sourceSending: #runSnippet:victim:log: arguments: {
+						   'snippet.st'.
+						   victim.
+						   'log.txt' })
+			  files: { ('snippet.st' -> [ :stream | stream << aSnippet source ]) }
+			  limit: limit.
+		  copy waitUntilFinished.
+		  self readLogOf: aSnippet order in: copy ] ensure: [
+			  self discard: copy.
+			  self deleteEmptyFolder ]
 ]
 
 { #category : 'running' }
@@ -167,28 +188,20 @@ TOReplayer >> newCopy [
 	^ TOImageCopy in: self folder / ('copy-' , count asString) image: imageFile vm: vmFile
 ]
 
-{ #category : 'running' }
-TOReplayer >> outputOfFailing: aSource [
-	"Run a piece of code in a copy. Answer what the image printed when the code failed, or nil when it came to its end."
-
-	| copy |
-	copy := self newCopy.
-	^ [
-		  copy start: (aSource trimRight , '.') withUnixLineEndings , String lf limit: limit.
-		  copy waitUntilFinished.
-		  copy exitCode = 0
-			  ifTrue: [ nil ]
-			  ifFalse: [ copy output ] ] ensure: [
-			  self discard: copy.
-			  self deleteEmptyFolder ]
-]
-
 { #category : 'accessing' }
 TOReplayer >> parent: aFileReference [
 	"Tell in which folder I make mine."
 
 	parent := aFileReference.
 	folder := nil
+]
+
+{ #category : 'private' }
+TOReplayer >> readLogOf: anOrder in: aCopy [
+
+	^ (TOLog order: anOrder readFrom: aCopy folder / 'log.txt')
+		  noteEndOf: aCopy;
+		  yourself
 ]
 
 { #category : 'running' }
@@ -218,10 +231,11 @@ TOReplayer >> start: aPlan [
 
 	| copy |
 	copy := self newCopy.
-	copy
-		start: ((TOScriptWriter on: TOImageScript) sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' ))
-		files: { ('plan.txt' -> [ :stream | aPlan writeOn: stream ]) }
-		limit: limit.
+	[
+		copy
+			start: ((TOScriptWriter on: TOImageScript) sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' ))
+			files: { ('plan.txt' -> [ :stream | aPlan writeOn: stream ]) }
+			limit: limit ] ifCurtailed: [ self discard: copy ].
 	^ copy
 ]
 

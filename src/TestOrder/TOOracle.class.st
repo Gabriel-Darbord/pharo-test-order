@@ -48,17 +48,10 @@ TOOracle >> deprecationsAsErrors: aBoolean [
 
 { #category : 'running' }
 TOOracle >> doesReproduce: aSnippet [
-	"The stack that the image prints names the exception, and the class and the selector of the test."
+	"The victim must fail in the snippet as it does in a replay: the same exception at the same assertion."
 
-	| output victim |
 	count := count + 1.
-	victim := aSnippet victim.
-	output := replayer outputOfFailing: aSnippet source.
-	^ output isNotNil and: [
-			  {
-				  expected exceptionName.
-				  victim className.
-				  ('>>' , victim selector) } allSatisfy: [ :each | output includesSubstring: each ] ]
+	^ ((replayer logOfSnippet: aSnippet) verdictExpecting: expected) isReproduction
 ]
 
 { #category : 'accessing' }

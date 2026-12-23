@@ -27,12 +27,19 @@ TOSnippet class >> order: anOrder [
 		  yourself
 ]
 
+{ #category : 'files' }
+TOSnippet class >> outputAt: aFileReference [
+	"Answer the file for a snippet. It replaces only the file of another snippet."
+
+	^ TOOutputFile at: aFileReference mark: 'TestOrder wrote this code.'
+]
+
 { #category : 'writing' }
 TOSnippet >> comment [
 
 	^ '"{1} fails after the tests before it in this list, and passes alone.
-Run this once, in a fresh copy of the image. The last test is not protected: its failure is the one to look at."' format:
-		  { (self quoted: order victim name) }
+TestOrder wrote this code. Run it once, in a fresh copy of the image. The last test is not protected: its failure is the one to look at."'
+		  format: { (self quoted: order victim name) }
 ]
 
 { #category : 'accessing' }
@@ -55,6 +62,12 @@ TOSnippet >> initialize [
 
 	super initialize.
 	deprecationsAsErrors := false
+]
+
+{ #category : 'accessing' }
+TOSnippet >> order [
+
+	^ order
 ]
 
 { #category : 'accessing' }

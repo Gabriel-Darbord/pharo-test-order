@@ -1,11 +1,11 @@
 "
-I make a run: from packages or a suite that I run, or from what a build of a CI left.
+I make a run: from packages, a suite or an order that I run, or from what a build of a CI left.
 
 	(TORecorder on: (TOReplayer image: 'Pharo.image' asFileReference)) runPackages: #( 'Collections-Tests' ).
 	(TORecorder on: TOThisImage new) runSuite: SetTest buildSuite.
 	(TORecorder on: aReplayer) runFromConsole: aConsoleReader reports: aJUnitReader
 
-I ask the image for the order in which its own command line runs the tests, because this order is not the same in all versions of Pharo. With the reports of a build, the order is the one of the reports.
+I ask the image for the order in which its own command line runs the tests, because this order is not the same in all versions of Pharo. With the reports of a build, the order is the one of the reports. A build can lose a report: `packagesWithoutReport` answers the names of these packages, and the image gives the order of their tests.
 
 `missing` answers the names of the packages and the tests that the run had and the image has not: a build may run other code than the image.
 "
@@ -17,7 +17,8 @@ Class {
 		'missing',
 		'seed',
 		'deprecationsAsErrors',
-		'listed'
+		'listed',
+		'packagesWithoutReport'
 	],
 	#category : 'TestOrder-Record',
 	#package : 'TestOrder',
@@ -53,7 +54,30 @@ TORecorder >> initialize [
 
 	super initialize.
 	missing := OrderedCollection new.
+	packagesWithoutReport := #(  ).
 	deprecationsAsErrors := false
+]
+
+{ #category : 'private' }
+TORecorder >> linesOfPackages: names [
+
+	^ (names collect: [ :each |
+			   {
+				   'package'.
+				   each } ]) , self seedLines
+]
+
+{ #category : 'private' }
+TORecorder >> linesOfReports: names in: aJUnitReader [
+
+	^ names flatCollect: [ :name |
+			  { {
+				  'suite'.
+				  name } } , ((aJUnitReader testsOf: name) collect: [ :each |
+					   {
+						   'case'.
+						   each first.
+						   each second } ]) ]
 ]
 
 { #category : 'accessing' }
@@ -71,6 +95,41 @@ TORecorder >> orderOfPackages: names [
 					    each } ]) , self seedLines) order
 ]
 
+{ #category : 'private' }
+TORecorder >> originOfReportsWithSeed: aSeed [
+
+	^ String streamContents: [ :stream |
+			  stream << 'the reports of a build, '.
+			  aSeed ifNil: [ stream << 'in the order of their times' ] ifNotNil: [ stream << 'with the seed ' << aSeed asString ].
+			  packagesWithoutReport ifNotEmpty: [ :names |
+				  stream << '. There is no report of ' << (', ' join: names) << ', so the image gave the order of their tests' ] ]
+]
+
+{ #category : 'accessing' }
+TORecorder >> packagesWithoutReport [
+	"Answer the packages that a console names and of which there is no JUnit report."
+
+	^ packagesWithoutReport
+]
+
+{ #category : 'private' }
+TORecorder >> placesOf: aTestCase among: cases [
+	"Answer the places of the test among those that its class builds for the same selector. A copy can only run what the class builds, so another test must not be recorded in the place of this one."
+
+	| alike places |
+	alike := cases
+		         at: ('>>' join: {
+					          aTestCase class name.
+					          aTestCase selector })
+		         ifAbsent: [ #(  ) ].
+	places := (1 to: alike size) select: [ :each | (alike at: each) nameForReport = aTestCase nameForReport ].
+	places ifEmpty: [
+			TOError signal: ('The suite of the class {1} does not build the test {2}, so no copy of the image can run it' format: {
+						 aTestCase class name.
+						 aTestCase nameForReport }) ].
+	^ places
+]
+
 { #category : 'recording' }
 TORecorder >> runFromConsole: aConsoleReader reports: aJUnitReader [
 	"Without reports, the order of the tests inside a package is the one that the image gives."
@@ -79,32 +138,32 @@ TORecorder >> runFromConsole: aConsoleReader reports: aJUnitReader [
 ]
 
 { #category : 'private' }
+TORecorder >> runFromPackages: names seed: aSeed [
+
+	^ (self runListedBy: (self linesOfPackages: names))
+		  origin: 'the packages of a console, with the seed ' , aSeed asString;
+		  yourself
+]
+
+{ #category : 'private' }
 TORecorder >> runFromPackages: names seed: aSeed reports: aJUnitReader [
 
-	| run |
+	| reported others run |
 	seed := aSeed.
-	aJUnitReader ifNil: [
-			^ (self runListedBy: (names collect: [ :each |
-								    {
-									    'package'.
-									    each } ]) , self seedLines)
-				  origin: 'the packages of a console, with the seed ' , aSeed asString;
-				  yourself ].
-	run := self runListedBy: (names flatCollect: [ :name |
-				        { {
-					        'suite'.
-					        name } } , ((aJUnitReader testsOf: name) collect: [ :each |
-						         {
-							         'case'.
-							         each first.
-							         each second } ]) ]).
+	aJUnitReader ifNil: [ ^ self runFromPackages: names seed: aSeed ].
+	reported := names select: [ :each | aJUnitReader hasReportOf: each ].
+	packagesWithoutReport := names copyWithoutAll: reported.
+	others := packagesWithoutReport
+		          ifEmpty: [ #(  ) ]
+		          ifNotEmpty: [ (self runListedBy: (self linesOfPackages: packagesWithoutReport)) order suites ].
+	run := self runListedBy: (self linesOfReports: reported in: aJUnitReader).
 	run order suites do: [ :each | each seed: (aJUnitReader seedOf: each name) ].
 	listed
-		with: (names flatCollect: [ :each | aJUnitReader testsOf: each ])
-		do: [ :test :reported | test ifNotNil: [ run resultOf: test put: reported third ] ].
+		with: (reported flatCollect: [ :each | aJUnitReader testsOf: each ])
+		do: [ :test :known | test ifNotNil: [ run resultOf: test put: known third ] ].
 	^ run
-		  origin:
-			  'the reports of a build, ' , (aSeed ifNil: [ 'in the order of their times' ] ifNotNil: [ 'with the seed ' , aSeed asString ]);
+		  order: (TOOrder suites: (run order suites , others sorted: [ :each | names indexOf: each name ] ascending));
+		  origin: (self originOfReportsWithSeed: aSeed);
 		  yourself
 ]
 
@@ -153,11 +212,15 @@ TORecorder >> runListedBy: requestLines [
 
 { #category : 'recording' }
 TORecorder >> runOrder: anOrder [
+	"The run holds the tests that began, and says so when it stopped before its end."
 
-	| run |
-	run := (runner logOf: ((TOPlan order: anOrder)
-			         deprecationsAsErrors: deprecationsAsErrors;
-			         yourself)) asRun.
+	| log run |
+	log := runner logOf: ((TOPlan order: anOrder)
+			        deprecationsAsErrors: deprecationsAsErrors;
+			        yourself).
+	missing addAll: (log missingTests collect: [ :each | each name ]).
+	run := log asRun.
+	(run isInterrupted and: [ run order suites isEmpty ]) ifTrue: [ TOError signal: 'No test ran: ' , run interruption ].
 	^ run
 		  deprecationsAsErrors: deprecationsAsErrors;
 		  origin: 'recorded by running the tests';
@@ -202,20 +265,21 @@ TORecorder >> seedLines [
 
 { #category : 'private' }
 TORecorder >> testsOfCases: cases [
+	"Two parameters can have the same text. Then the tests with this name take their places in turn."
 
-	| script |
+	| script built counts |
 	script := TOImageScript new.
+	built := Dictionary new.
+	counts := Bag new.
 	^ cases collect: [ :case |
-			  | alike |
-			  alike := (script casesBuiltBy: case class name)
-				           at: ('>>' join: {
-							            case class name.
-							            case selector })
-				           ifAbsent: [ { case } ].
+			  | className places |
+			  className := case class name.
+			  places := self placesOf: case among: (built at: className ifAbsentPut: [ script casesBuiltBy: className ]).
+			  counts add: className -> case nameForReport.
 			  TOTest
-				  builderName: case class name
-				  className: case class name
+				  builderName: className
+				  className: className
 				  selector: case selector
-				  index: ((alike collect: [ :each | each nameForReport ]) indexOf: case nameForReport ifAbsent: [ 1 ])
+				  index: (places at: (counts occurrencesOf: className -> case nameForReport) - 1 \\ places size + 1)
 				  label: case nameForReport ]
 ]

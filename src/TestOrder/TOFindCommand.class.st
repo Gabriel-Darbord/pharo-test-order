@@ -3,7 +3,7 @@ I am the subcommand `find`. I search which tests of a run make the victim fail, 
 
 	pharo Tools.image testorder find --image Pharo.image --run all.run --victim 'FooTest>>#testBar' --workers 4 --report report.md --snippet snippet.st
 
-Without `--victim`, the run must have one failure only. The steps are printed as they end. I exit with an error when I found no list.
+Without `--victim`, the run must have one failure only. The files to write are checked before the search, which can be long. The steps are printed as they end. I exit with an error when I found no list.
 "
 Class {
 	#name : 'TOFindCommand',
@@ -29,20 +29,32 @@ TOFindCommand class >> specification [
 ]
 
 { #category : 'execution' }
+TOFindCommand >> investigation [
+
+	| run |
+	run := TORun readFrom: (self existingFileAt: #run).
+	^ (TOInvestigation run: run victim: (self victimOf: run) replayer: (self replayer
+				    workers: (self number: #workers ifAbsent: [ 1 ]);
+				    yourself))
+		  repeats: (self number: #repeat ifAbsent: [ 10 ]);
+		  hiderLimit: (self number: #hiders ifAbsent: [ 5 ]);
+		  logTo: [ :text | self print: text ];
+		  yourself
+]
+
+{ #category : 'execution' }
 TOFindCommand >> run [
 
-	| run replayer investigation |
-	run := TORun readFrom: (self existingFileAt: #run).
-	replayer := self replayer.
-	replayer workers: (self number: #workers ifAbsent: [ 1 ]).
-	investigation := TOInvestigation run: run victim: (self victimOf: run) replayer: replayer.
-	investigation
-		repeats: (self number: #repeat ifAbsent: [ 10 ]);
-		hiderLimit: (self number: #hiders ifAbsent: [ 5 ]);
-		logTo: [ :text | self print: text ];
-		investigate.
-	self writeReportOf: investigation.
-	investigation isFound ifFalse: [ self context exitFailure: 'No list of tests was found' ]
+	| investigation report snippet |
+	investigation := self investigation.
+	report := self outputAt: #report for: TOReport.
+	snippet := self outputAt: #snippet for: TOSnippet.
+	(report isNotNil and: [ snippet isNotNil and: [ report file = snippet file ] ]) ifTrue: [
+		TOError signal: 'The report and the snippet need two files' ].
+	investigation investigate.
+	self writeReportOf: investigation to: report.
+	investigation isFound ifFalse: [ ^ self context exitFailure: 'No list of tests was found' ].
+	snippet ifNotNil: [ self write: investigation snippet source to: snippet ]
 ]
 
 { #category : 'execution' }
@@ -60,21 +72,17 @@ TOFindCommand >> victimOf: aRun [
 ]
 
 { #category : 'execution' }
-TOFindCommand >> write: aString to: aFile [
+TOFindCommand >> write: aString to: anOutputFile [
 
-	aFile ensureDelete.
-	aFile writeStreamDo: [ :stream | stream << aString ].
-	self print: 'Wrote ' , aFile fullName
+	anOutputFile write: [ :stream | stream << aString ].
+	self print: 'Wrote ' , anOutputFile file fullName
 ]
 
 { #category : 'execution' }
-TOFindCommand >> writeReportOf: anInvestigation [
+TOFindCommand >> writeReportOf: anInvestigation to: anOutputFile [
+	"Without a file, the report goes to the console."
 
 	| report |
 	report := TOReport on: anInvestigation.
-	(self fileAt: #report ifAbsent: [ nil ])
-		ifNil: [ self print: report contents ]
-		ifNotNil: [ :file | self write: report contents to: file ].
-	anInvestigation isFound ifFalse: [ ^ self ].
-	(self fileAt: #snippet ifAbsent: [ nil ]) ifNotNil: [ :file | self write: anInvestigation snippet source to: file ]
+	anOutputFile ifNil: [ self print: report contents ] ifNotNil: [ self write: report contents to: anOutputFile ]
 ]

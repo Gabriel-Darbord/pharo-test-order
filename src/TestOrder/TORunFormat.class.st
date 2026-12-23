@@ -11,7 +11,7 @@ I write a run as text and read it back. Each line is a word and its fields, sepa
 	test	SetTest	SetTest	testAdd	1	testAdd	passed	3
 	test	SetTest	SetTest	testBad	1	testBad	failed	5	TestFailure	SetTest>>#testBad: self assert: false	Assertion failed
 
-A `suite` has its name and its seed, if there is one. A `test` belongs to the suite above it, and has the class that builds it, its class, its selector, its place among the tests of that class and selector, its name in a report, its outcome and its time in milliseconds. A failure adds the class of the exception, the statement of the test that raised it, and its text. The outcome is empty when it is not known.
+When the run stopped before its end, a line `interrupted` comes after `vm` and says why. A `suite` has its name and its seed, if there is one. A `test` belongs to the suite above it, and has the class that builds it, its class, its selector, its place among the tests of that class and selector, its name in a report, its outcome and its time in milliseconds. A failure adds the class of the exception, the statement of the test that raised it, and its text. The outcome is empty when it is not known.
 
 Inside a field, a percent sign, a tab and a line end are written %25, %09, %0A and %0D.
 
@@ -74,6 +74,7 @@ TORunFormat >> readLineInto: aRun suites: suites [
 	word = 'origin' ifTrue: [ aRun origin: fields second ].
 	word = 'image' ifTrue: [ aRun imageVersion: fields second ].
 	word = 'vm' ifTrue: [ aRun vmVersion: fields second ].
+	word = 'interrupted' ifTrue: [ aRun interruption: fields second ].
 	word = 'option' ifTrue: [ aRun deprecationsAsErrors: true ].
 	word = 'suite' ifTrue: [
 			suites add: {
@@ -124,18 +125,10 @@ TORunFormat >> testFrom: fields in: aRun [
 TORunFormat >> write: aRun [
 
 	self writeLine: #( 'test-order-run' 1 ).
-	aRun origin ifNotEmpty: [
-			self writeLine: {
-					'origin'.
-					aRun origin } ].
-	aRun imageVersion ifNotEmpty: [
-			self writeLine: {
-					'image'.
-					aRun imageVersion } ].
-	aRun vmVersion ifNotEmpty: [
-			self writeLine: {
-					'vm'.
-					aRun vmVersion } ].
+	self write: 'origin' text: aRun origin.
+	self write: 'image' text: aRun imageVersion.
+	self write: 'vm' text: aRun vmVersion.
+	self write: 'interrupted' text: aRun interruption.
 	aRun deprecationsAsErrors ifTrue: [ self writeLine: #( 'option' 'deprecations-as-errors' ) ].
 	aRun order suites do: [ :suite |
 			self writeLine: {
@@ -146,6 +139,16 @@ TORunFormat >> write: aRun [
 							'resource'.
 							each } ].
 			suite tests do: [ :each | self writeTest: each result: (aRun resultOf: each) ] ]
+]
+
+{ #category : 'writing' }
+TORunFormat >> write: aWord text: aString [
+	"What is not known has no line."
+
+	aString ifNotEmpty: [
+			self writeLine: {
+					aWord.
+					aString } ]
 ]
 
 { #category : 'writing' }

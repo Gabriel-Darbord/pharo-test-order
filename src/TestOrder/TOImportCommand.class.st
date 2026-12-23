@@ -3,7 +3,7 @@ I am the subcommand `import`. I read what a build of the CI of Pharo left, its c
 
 	pharo Tools.image testorder import --image Pharo.image --console console.txt --reports reports --run build.run
 
-One of `--console` and `--reports` is enough. The console has the order of the packages, but not the order of the tests inside a package and not their results.
+One of `--console` and `--reports` is enough. The console has the order of the packages, but not the order of the tests inside a package and not their results. I name the packages of the console that have no report, because the image then gives the order of their tests.
 "
 Class {
 	#name : 'TOImportCommand',
@@ -26,14 +26,14 @@ TOImportCommand class >> specification [
 { #category : 'execution' }
 TOImportCommand >> run [
 
-	| recorder reports run |
+	| recorder output reports run |
 	recorder := TORecorder on: self replayer.
-	self fileAt: #run.
+	output := self runOutput.
 	reports := (self fileAt: #reports ifAbsent: [ nil ]) ifNotNil: [ TOJUnitReader readFrom: (self existingFileAt: #reports) ].
 	run := (self fileAt: #console ifAbsent: [ nil ])
 		       ifNotNil: [ self runFromConsoleWith: recorder reports: reports ]
 		       ifNil: [ recorder runFromReports: (reports ifNil: [ TOError signal: 'Give --console, --reports or both' ]) ].
-	self writeRun: run missing: recorder missing
+	self writeRunOf: recorder to: output from: run
 ]
 
 { #category : 'execution' }

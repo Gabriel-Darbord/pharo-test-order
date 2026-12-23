@@ -108,6 +108,24 @@ TOPlantedCasesTest >> testCulpritThatLeavesASubscription [
 ]
 
 { #category : 'tests' }
+TOPlantedCasesTest >> testCulpritThatLeavesTwoSubscriptions [
+	"Undoing one of them must not undo the other one, or the answer is right for one victim only."
+
+	#( 'TOPlantedTwoSubscriptionsTest>>#testNeedsNoSubscriptionToAdditions'
+	   'The subscription of ClassAdded to TOPlantedTwoSubscriptionsTest was added'
+	   'TOPlantedTwoSubscriptionsTest>>#testNeedsNoSubscriptionToRemovals'
+	   'The subscription of ClassRemoved to TOPlantedTwoSubscriptionsTest was added' ) pairsDo: [ :victim :change |
+			self
+				investigate: { ('Planted' -> {
+						 'TOPlantedTwoSubscriptionsTest>>#testAddsNumbers'.
+						 'TOPlantedTwoSubscriptionsTest>>#testLeavesTwoSubscriptions'.
+						 victim }) }
+				checking: [ :investigation |
+						self assert: investigation finds: #( 'TOPlantedTwoSubscriptionsTest>>#testLeavesTwoSubscriptions' ).
+						self assert: investigation explains: { change } ] ]
+]
+
+{ #category : 'tests' }
 TOPlantedCasesTest >> testOneCulprit [
 
 	self
@@ -246,5 +264,17 @@ TOPlantedCasesTest >> testVictimThatFailsAtRandom [
 			    'TOPlantedRandomTest>>#testIsLucky' )) }
 		checking: [ :investigation |
 				self assert: investigation status equals: #unstable.
+				self assertEmpty: investigation culprits ]
+]
+
+{ #category : 'tests' }
+TOPlantedCasesTest >> testVictimThatFailsInTwoWays [
+
+	self
+		investigate: { ('Planted' -> #( 'TOPlantedTwiceTest>>#testLeavesMark' 'TOPlantedTwiceTest>>#testChecksTwice' )) }
+		checking: [ :investigation |
+				self assert: investigation status equals: #failsAlone.
+				self assert: investigation whole isAlwaysReproduction.
+				self assert: investigation alone isNeverReproduction.
 				self assertEmpty: investigation culprits ]
 ]

@@ -8,17 +8,18 @@ I search which earlier tests make a test fail. I am the main object of TestOrder
 
 My steps:
 
-1. Establish: replay the whole list up to the victim, and the victim alone, `repeats` times each. Only when the first always fails in the same way and the second never does, there is something to search.
+1. Establish: replay the whole list up to the victim, and the victim alone, `repeats` times each. Only when the first always fails in the same way and the second always passes, there is something to search.
 2. Reduce the list: leave out suites, then classes, then tests.
 3. Confirm: replay the final list `repeats` times, and also the list without each of its tests in turn.
-4. Look for tests that hide the failure: tests of the same suites which, when they run before, make the victim pass.
+4. Look for tests that hide the failure: tests of the run which, when they run before, make the victim pass.
 5. Explain: see TOExplainer.
 
 My `status` tells how the search ended:
 
-- `#found`: `final` is a list that makes the victim fail, and no single test can be left out of it.
-- `#notReproduced`: the victim passed in all the replays.
-- `#failsAlone`: the victim fails without any other test.
+- `#found`: `final` is a list that makes the victim fail, and without any single one of its tests the victim passes.
+- `#notConfirmed`: `final` always makes the victim fail, but without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that this test is a culprit.
+- `#notReproduced`: the whole list does not make the victim fail in the way of the run. It passed, or it failed in another way: see `whole`.
+- `#failsAlone`: the victim fails without any other test, in the same way or in another one: see `alone`.
 - `#unstable`: the same list gave different results. Time or processes decide, not only the order, and I stop there.
 - `#broken`: the runs did not come to the end of the victim.
 "
@@ -40,7 +41,8 @@ Class {
 		'explanations',
 		'explains',
 		'logBlock',
-		'snippetFails'
+		'snippetFails',
+		'unjudged'
 	],
 	#category : 'TestOrder-Search',
 	#package : 'TestOrder',
@@ -95,11 +97,10 @@ TOInvestigation >> confirm [
 	verdicts := oracle verdictsOfAll: ({ order } , shorter flatCollect: [ :each | Array new: repeats withAll: each ]).
 	final := TOTally of: order verdicts: (verdicts first: repeats).
 	leftOut := shorter withIndexCollect: [ :each :index |
-		           TOTally of: each verdicts: (verdicts copyFrom: index * repeats + 1 to: (index + 1) * repeats) ].
+		           TOTally of: each verdicts: ((verdicts allButFirst: index * repeats) first: repeats) ].
 	self log: '	the victim ' , final printString.
-	status := (final isAlwaysReproduction and: [ leftOut allSatisfy: [ :each | each isNeverReproduction ] ])
-		          ifTrue: [ #found ]
-		          ifFalse: [ #unstable ]
+	status := self statusOfConfirmation.
+	self isFound ifFalse: [ self log: '	the list is not confirmed' ]
 ]
 
 { #category : 'accessing' }
@@ -177,23 +178,25 @@ TOInvestigation >> finalOrder [
 
 { #category : 'searching' }
 TOInvestigation >> findHiders [
-	"The tests of the suites that are left are tried before the list, and in the list right before the victim. A test that did not run before the victim can hide the failure too, so the whole run counts."
+	"The tests of each suite of the run are tried before the list, and in the list right before the victim. A test that did not run before the victim can hide the failure too, so the whole run counts."
 
-	| names tests |
-	names := self finalOrder suites collect: [ :each | each name ].
-	tests := (run order suites select: [ :each | names includes: each name ]) flatCollect: [ :each | each tests ].
-	tests := tests copyWithoutAll: self finalOrder tests.
-	self log: ('Looking for tests that hide the failure, among {1}' format: { tests size }).
-	hiders := (self hidersAmong: tests at: 'before the list' in: [ :some | (run order keeping: some) followedBy: self finalOrder ])
-	          , (self hidersAmong: tests at: 'right before the victim' in: [ :some | self finalOrder insertingBeforeVictim: some ]).
+	| tests groups |
+	tests := run order tests copyWithoutAll: self finalOrder tests.
+	groups := run order groupsBySuite: tests.
+	self log: ('Looking for tests that hide the failure, among {1} in {2} suites' format: {
+				 tests size.
+				 groups size }).
+	hiders := (self hidersAmong: groups at: 'before the list' in: [ :some | (run order keeping: some) followedBy: self finalOrder ])
+	          , (self hidersAmong: groups at: 'right before the victim' in: [ :some | self finalOrder insertingBeforeVictim: some ]).
 	self log: ('	{1} found' format: { hiders size })
 ]
 
 { #category : 'testing' }
 TOInvestigation >> hasAllHiders [
-	"Answer false when I stopped because I had enough."
+	"Answer false when I stopped because I had enough, or when some tests could not be judged."
 
-	^ (hiders collect: [ :each | each key ] as: Bag) valuesAndCounts noneSatisfy: [ :each | each >= hiderLimit ]
+	^ unjudged isEmpty and: [
+		  (hiders collect: [ :each | each key ] as: Bag) valuesAndCounts noneSatisfy: [ :each | each >= hiderLimit ] ]
 ]
 
 { #category : 'accessing' }
@@ -211,18 +214,34 @@ TOInvestigation >> hiders [
 ]
 
 { #category : 'private' }
-TOInvestigation >> hidersAmong: tests at: aPlace in: aBlock [
+TOInvestigation >> hidersAmong: groups at: aPlace in: aBlock [
+	"Each group is tried apart from the others. The verdicts on the groups before the first one that hides the failure are known then, so those groups are done."
 
 	| left found |
-	left := tests.
+	left := groups asArray.
 	found := OrderedCollection new.
-	[ found size < hiderLimit and: [ left isNotEmpty and: [ (oracle verdictOf: (aBlock value: left)) isPass ] ] ] whileTrue: [
-			| group |
-			group := (TOReducer firstOf: [ :candidates |
-				          oracle firstOf: (candidates collect: aBlock) suchThat: [ :verdict | verdict isPass ] ]) reduce: left.
-			found add: aPlace -> group.
-			left := left copyWithoutAll: group ].
+	[ left isEmpty or: [ found size >= hiderLimit ] ] whileFalse: [
+			| index done |
+			index := oracle firstOf: (left collect: aBlock) suchThat: [ :verdict | verdict isPass ].
+			done := index = 0
+				        ifTrue: [ left ]
+				        ifFalse: [ left first: index - 1 ].
+			self noteUnjudged: (done reject: [ :each | (oracle verdictOf: (aBlock value: each)) isReproduction ]) at: aPlace.
+			left := left allButFirst: done size.
+			left ifNotEmpty: [
+					| group |
+					group := self hidersIn: left first in: aBlock.
+					found add: aPlace -> group.
+					left := { (left first copyWithoutAll: group) } , left allButFirst reject: [ :each | each isEmpty ] ] ].
 	^ found asArray
+]
+
+{ #category : 'private' }
+TOInvestigation >> hidersIn: tests in: aBlock [
+	"Answer the ones that are enough to hide the failure."
+
+	^ (TOReducer firstOf: [ :candidates | oracle firstOf: (candidates collect: aBlock) suchThat: [ :verdict | verdict isPass ] ])
+		  reduce: tests
 ]
 
 { #category : 'initialization' }
@@ -232,6 +251,7 @@ TOInvestigation >> initialize [
 	repeats := 10.
 	hiderLimit := 5.
 	hiders := #(  ).
+	unjudged := OrderedCollection new.
 	leftOut := #(  ).
 	explanations := #(  ).
 	explains := true.
@@ -276,6 +296,13 @@ TOInvestigation >> logTo: aBlock [
 	"The block gets a text at each step."
 
 	logBlock := aBlock
+]
+
+{ #category : 'private' }
+TOInvestigation >> noteUnjudged: groups at: aPlace [
+
+	unjudged addAll:
+		(groups collect: [ :group | aPlace -> (run order suites detect: [ :each | each tests identityIncludes: group first ]) name ])
 ]
 
 { #category : 'accessing' }
@@ -364,6 +391,17 @@ TOInvestigation >> status [
 ]
 
 { #category : 'private' }
+TOInvestigation >> statusOfConfirmation [
+	"Only a victim that passes without a test shows that this test is needed. A run that breaks, or another failure, shows nothing."
+
+	final isAlwaysReproduction ifFalse: [ ^ #unstable ].
+	(leftOut allSatisfy: [ :each | each isAlwaysPass ]) ifTrue: [ ^ #found ].
+	^ (leftOut allSatisfy: [ :each | each isStable and: [ each isNeverReproduction ] ])
+		  ifTrue: [ #notConfirmed ]
+		  ifFalse: [ #unstable ]
+]
+
+{ #category : 'private' }
 TOInvestigation >> statusOfStart [
 	"Answer nil when there is something to search."
 
@@ -372,7 +410,9 @@ TOInvestigation >> statusOfStart [
 	alone hasBroken ifTrue: [ ^ #broken ].
 	alone isAlwaysReproduction ifTrue: [ ^ #failsAlone ].
 	whole isAlwaysReproduction ifFalse: [ ^ #notReproduced ].
-	^ nil
+	^ alone isAlwaysPass
+		  ifTrue: [ nil ]
+		  ifFalse: [ #failsAlone ]
 ]
 
 { #category : 'private' }
@@ -392,6 +432,13 @@ TOInvestigation >> tallyOfWhole: anOrder [
 		do: [ :index :verdict | verdicts add: verdict ]
 		while: [ verdicts size < 2 or: [ verdicts anySatisfy: [ :each | each isBroken not ] ] ].
 	^ TOTally of: anOrder verdicts: verdicts
+]
+
+{ #category : 'accessing' }
+TOInvestigation >> unjudged [
+	"Answer where the tests of a suite were put, and the name of the suite, when they neither hid the failure nor left it as it was: the run broke, or the victim failed in another way. One of them can still hide the failure."
+
+	^ unjudged
 ]
 
 { #category : 'accessing' }

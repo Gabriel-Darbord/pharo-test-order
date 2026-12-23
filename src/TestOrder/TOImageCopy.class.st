@@ -10,7 +10,7 @@ The image that I copy is only read. The home folder and the folder for temporary
 
 A shell script makes the copy, starts the virtual machine and stops it at the time limit, so the limit holds even when the image that started me is gone. I work on macOS and Linux.
 
-`delete` removes my folder, which I made: `start:limit:` refuses a folder that is already there.
+`start:limit:` refuses a folder that is already there, and `delete` removes my folder only when I made it.
 "
 Class {
 	#name : 'TOImageCopy',
@@ -18,7 +18,8 @@ Class {
 	#instVars : [
 		'folder',
 		'imageFile',
-		'vmFile'
+		'vmFile',
+		'isStarted'
 	],
 	#category : 'TestOrder-Replay',
 	#package : 'TestOrder',
@@ -44,8 +45,9 @@ TOImageCopy >> contentsOf: aName [
 
 { #category : 'running' }
 TOImageCopy >> delete [
+	"A folder that was there before me is not mine."
 
-	folder ensureDeleteAll
+	isStarted ifTrue: [ folder ensureDeleteAll ]
 ]
 
 { #category : 'accessing' }
@@ -58,6 +60,13 @@ TOImageCopy >> exitCode [
 TOImageCopy >> folder [
 
 	^ folder
+]
+
+{ #category : 'initialization' }
+TOImageCopy >> initialize [
+
+	super initialize.
+	isStarted := false
 ]
 
 { #category : 'testing' }
@@ -134,6 +143,7 @@ TOImageCopy >> start: aScript files: associations limit: seconds [
 	"Each association has the name of a file and a block that writes it on a stream. The script finds these files in its working directory."
 
 	folder exists ifTrue: [ TOError signal: folder fullName , ' is already there' ].
+	isStarted := true.
 	folder ensureCreateDirectory.
 	#( 'home' 'tmp' ) do: [ :each | (folder / each) ensureCreateDirectory ].
 	associations do: [ :each | folder / each key writeStreamDo: each value ].

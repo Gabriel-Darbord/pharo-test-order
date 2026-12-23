@@ -34,6 +34,33 @@ TORecorderTest >> recorder [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testCaseThatItsClassDoesNotBuild [
+	"The class builds the numbers 1 to 3. A copy could not build the number 4, and must not run another one in its place."
+
+	| case |
+	case := TOPlantedParametrizedTest selector: #testNumberIsSmall.
+	case parametersToUse: { (#number -> 4) asTestParameter }.
+	self
+		should: [
+				(TORecorder on: TOThisImage new) runSuite: (TestSuite new
+						 addTest: case;
+						 yourself) ]
+		raise: TOError
+		whoseDescriptionIncludes: 'testNumberIsSmall(#number->4)'
+		description: 'The error names the test'
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testCasesOfAParametrizedTest [
+	"Each case is found again at its own place, in any order. The cases leave their number in a variable, so they run in a copy."
+
+	| run |
+	run := self recorder runSuite: TOPlantedParametrizedTest buildSuite.
+	run order tests do: [ :each | self assert: (each label endsWith: ('->{1})' format: { each index })) ].
+	self assert: run order size equals: 9
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testMissingPackage [
 
 	| recorder order |
@@ -68,6 +95,31 @@ TORecorderTest >> testOrderOfReports [
 		equals: #( 'TOPlantedElsewhereTest>>#testReversesArrays' 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
 	self assert: (run failures collect: [ :each | each name ] as: Array) equals: #( 'TOPlantedElsewhereTest>>#testJoinsStrings' ).
 	self assert: recorder missing equals: #( 'TOPlantedElsewhereTest>>testOfAnotherVersion' )
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testPackageWithoutReport [
+	"The build ran both packages, and left the report of one of them. The image says how it orders the tests of the other one."
+
+	| folder recorder run |
+	folder := FileSystem memory / 'reports'.
+	folder ensureCreateDirectory.
+	folder / 'Tests-Test.xml' writeStreamDo: [ :stream |
+			stream << '<testsuite name="TestOrder-Planted" tests="1" timestamp="6:12:38 pm">
+	<testcase classname="Unix64.Tests.TestOrder.Planted.TOPlantedAloneTest" name="testAddsNumbers" time="0.0"></testcase>
+</testsuite>' ].
+	recorder := self recorder.
+	run := recorder
+		       runFromConsole: (TOConsoleReader on: '[unix] Beginning to run tests of TestOrder-Planted-Elsewhere with random seed 5
+[unix] Beginning to run tests of TestOrder-Planted with random seed 5
+')
+		       reports: (TOJUnitReader readFrom: folder).
+	self assert: (run order suites collect: [ :each | each name -> each tests size ] as: Array) equals: {
+			('TestOrder-Planted-Elsewhere' -> 3).
+			('TestOrder-Planted' -> 1) }.
+	self assert: recorder packagesWithoutReport equals: #( 'TestOrder-Planted-Elsewhere' ).
+	self assertEmpty: recorder missing.
+	self assert: (run origin includesSubstring: 'TestOrder-Planted-Elsewhere')
 ]
 
 { #category : 'tests' }
@@ -133,4 +185,36 @@ TORecorderTest >> testRunSuiteInThisImage [
 		hasSameElements: (TOVerdictTest buildSuite tests collect: [ :each | 'TOVerdictTest>>#' , each selector ]).
 	self assertEmpty: run failures.
 	self assert: run imageVersion equals: SystemVersion current asString
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testRunThatIsStopped [
+	"The tests after the one that hangs did not run, so they are not in the run."
+
+	| replayer order run |
+	replayer := TOPlantedImage current replayer.
+	replayer limit: 5.
+	order := TOOrder suites: { (TOPlantedImage current
+			          suite: 'Planted'
+			          of:
+			          #( 'TOPlantedHangingTest>>#testJoinsStrings' 'TOPlantedHangingTest>>#testHangs' 'TOPlantedHangingTest>>#testIsNotReached' )) }.
+	run := (TORecorder on: replayer) runOrder: order.
+	self assert: (self namesIn: run) equals: #( 'TOPlantedHangingTest>>#testJoinsStrings' 'TOPlantedHangingTest>>#testHangs' ).
+	self assert: (run resultOf: run order tests first) outcome equals: 'passed'.
+	self assert: (run resultOf: run order victim) isNil.
+	self assert: run isInterrupted.
+	self assert: run interruption equals: 'the time limit was reached while TOPlantedHangingTest>>#testHangs was running'
+]
+
+{ #category : 'tests' }
+TORecorderTest >> testTestThatTheImageHasNot [
+
+	| recorder run |
+	recorder := self recorder.
+	run := recorder runOrder: (TOOrder suites: { (TOSuite named: 'One' tests: {
+					         (TOTest named: 'TOPlantedAloneTest>>#testIsNotThere').
+					         (TOTest named: 'TOPlantedAloneTest>>#testAddsNumbers') }) }).
+	self assert: (self namesIn: run) equals: #( 'TOPlantedAloneTest>>#testAddsNumbers' ).
+	self assert: recorder missing equals: #( 'TOPlantedAloneTest>>#testIsNotThere' ).
+	self deny: run isInterrupted
 ]

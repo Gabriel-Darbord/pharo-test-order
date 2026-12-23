@@ -241,19 +241,20 @@ TOImageScript >> isPrintedClass: aClass [
 TOImageScript >> keep: aKind named: aName [
 	"Answer what restore: needs to put this part of the image back. I look at nothing else: in particular I do not read the source of a method, because that can be the very thing that hides the failure."
 
-	| graph |
+	| graph value |
 	graph := IdentityDictionary new.
-	aKind = 'announcement' ifTrue: [ self remember: SystemAnnouncer uniqueInstance depth: 6 in: graph ].
-	(#( 'variable' 'global' ) includes: aKind) ifTrue: [
-		(self valueOf: aKind named: aName) ifNotNil: [ :value | self remember: value depth: 6 in: graph ] ].
+	value := aKind = 'method'
+		         ifTrue: [ self methodNamed: aName ]
+		         ifFalse: [
+				         aKind = 'announcement'
+					         ifTrue: [ self subscriptionsNamed: aName ]
+					         ifFalse: [ self valueOf: aKind named: aName ] ].
+	((#( 'variable' 'global' ) includes: aKind) and: [ value ~~ nil ]) ifTrue: [ self remember: value depth: 6 in: graph ].
 	^ {
 		  aKind.
 		  aName.
-		  (aKind = 'method'
-			   ifTrue: [ self methodNamed: aName ]
-			   ifFalse: [ self valueOf: aKind named: aName ]).
-		  (aKind = 'method' ifTrue: [
-			   (self methodNamed: aName) ifNotNil: [ :method | method methodClass protocolNameOfSelector: method selector ] ]).
+		  value.
+		  ((aKind = 'method' and: [ value ~~ nil ]) ifTrue: [ value methodClass protocolNameOfSelector: value selector ]).
 		  graph.
 		  (aKind = 'global' and: [ Smalltalk globals includesKey: aName asSymbol ]) }
 ]
@@ -408,12 +409,49 @@ TOImageScript >> log: fields on: aStream [
 	aStream flush
 ]
 
+{ #category : 'running' }
+TOImageScript >> logBreak: anError on: aStream [
+
+	self
+		log: {
+				'broken'.
+				(': ' join: {
+						 anError class name.
+						 (self textOf: anError) }) }
+		on: aStream
+]
+
+{ #category : 'running' }
+TOImageScript >> logSystemOn: aStream [
+
+	self
+		log: {
+				'image'.
+				SystemVersion current asString }
+		on: aStream.
+	self
+		log: {
+				'vm'.
+				Smalltalk vm version lines last }
+		on: aStream
+]
+
 { #category : 'state' }
 TOImageScript >> methodNamed: aName [
 
 	| parts |
 	parts := aName splitOn: '>>#'.
 	^ (self behaviorNamed: parts first) ifNotNil: [ :class | class methodDict at: parts second asSymbol ifAbsent: [ nil ] ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> onOneLine: aString [
+
+	^ ' ' join: (aString substrings: {
+				   Character space.
+				   Character tab.
+				   Character cr.
+				   Character lf })
 ]
 
 { #category : 'running' }
@@ -446,6 +484,24 @@ TOImageScript >> outcomeOf: aTestCase number: aNumber failures: failures [
 							ifTrue: [ failures add: (self failure: aNumber from: exception in: aTestCase) ]
 							ifFalse: [ outcome := 'expected failure' ] ].
 				outcome ifNil: [ exception pass ] ].
+	^ outcome
+]
+
+{ #category : 'snippets' }
+TOImageScript >> outcomeOfSnippet: aSource victim: aVictim failures: failures [
+
+	| outcome |
+	outcome := 'passed'.
+	[ Smalltalk compiler evaluate: aSource ]
+		on: Exception
+		do: [ :exception |
+				(self outcomeFor: exception) ifNil: [ exception pass ] ifNotNil: [ :found |
+						| case |
+						case := self testRunningIn: exception signalerContext.
+						(case ~~ nil and: [ case class name = aVictim second and: [ case selector asString = aVictim third ] ]) ifFalse: [
+							Error signal: 'the snippet failed outside of its last test: ' , (self textOf: exception) ].
+						outcome := found.
+						found = 'skipped' ifFalse: [ failures add: (self failure: aVictim first from: exception in: case) ] ] ].
 	^ outcome
 ]
 
@@ -524,6 +580,7 @@ TOImageScript >> resourcesOf: cases [
 TOImageScript >> restore: kept [
 
 	kept first = 'method' ifTrue: [ self restoreMethod: kept ].
+	kept first = 'announcement' ifTrue: [ self restoreSubscriptions: kept ].
 	(kept first = 'class' and: [ kept third isNil ]) ifTrue: [
 		(self behaviorNamed: kept second) ifNotNil: [ :class | class removeFromSystem ] ].
 	kept first = 'variable' ifTrue: [ self restoreVariable: kept ].
@@ -555,6 +612,17 @@ TOImageScript >> restoreMethod: kept [
 			kept third ifNil: [ class removeSelectorSilently: parts second asSymbol ] ifNotNil: [ :method |
 					class addSelectorSilently: parts second asSymbol withMethod: method.
 					class classify: parts second asSymbol under: kept fourth ] ]
+]
+
+{ #category : 'undoing' }
+TOImageScript >> restoreSubscriptions: kept [
+	"All the other subscriptions stay as they are, or undoing one of them would undo them all."
+
+	| registry present |
+	registry := SystemAnnouncer uniqueInstance instVarNamed: #registry.
+	present := self subscriptionsNamed: kept second.
+	present do: [ :each | (kept third identityIncludes: each) ifFalse: [ registry remove: each ] ].
+	kept third do: [ :each | (present identityIncludes: each) ifFalse: [ registry add: each ] ]
 ]
 
 { #category : 'undoing' }
@@ -597,16 +665,7 @@ TOImageScript >> runPlan: planPath log: logPath [
 	log := self writeStreamOn: logPath.
 	failures := OrderedCollection new.
 	memory := OrderedCollection new.
-	self
-		log: {
-				'image'.
-				SystemVersion current asString }
-		on: log.
-	self
-		log: {
-				'vm'.
-				Smalltalk vm version lines last }
-		on: log.
+	self logSystemOn: log.
 	[
 		self treatingDeprecationsAsErrors: (lines anySatisfy: [ :each | each first = 'deprecations as errors' ]) during: [
 				(self suitesIn: lines) do: [ :each |
@@ -618,14 +677,31 @@ TOImageScript >> runPlan: planPath log: logPath [
 		failures do: [ :each | self writeFailure: each on: log ].
 		self log: #( 'done' ) on: log ]
 		on: Error
-		do: [ :error |
-				self
-					log: {
-							'broken'.
-							(': ' join: {
-									 error class name.
-									 (self textOf: error) }) }
-					on: log ].
+		do: [ :error | self logBreak: error on: log ].
+	log close
+]
+
+{ #category : 'snippets' }
+TOImageScript >> runSnippet: aPath victim: aVictim log: logPath [
+	"Run the code of a snippet, which does not protect its last test, and write the log of a run of this test. The victim has its number in the order, the name of its class and its selector."
+
+	| log failures outcome |
+	log := self writeStreamOn: logPath.
+	failures := OrderedCollection new.
+	self logSystemOn: log.
+	[
+		outcome := self outcomeOfSnippet: aPath asFileReference contents victim: aVictim failures: failures.
+		self
+			log: {
+					'end'.
+					aVictim first.
+					outcome.
+					0 }
+			on: log.
+		failures do: [ :each | self writeFailure: each on: log ].
+		self log: #( 'done' ) on: log ]
+		on: Error
+		do: [ :error | self logBreak: error on: log ].
 	log close
 ]
 
@@ -669,6 +745,13 @@ TOImageScript >> slot: aName of: anObject [
 	^ thisContext object: anObject instVarAt: ((thisContext objectClass: anObject) allInstVarNames indexOf: aName)
 ]
 
+{ #category : 'undoing' }
+TOImageScript >> subscriptionsNamed: aName [
+
+	^ (SystemAnnouncer uniqueInstance instVarNamed: #registry) subscriptions asArray select: [ :each |
+		  (self textOfSubscription: each) = aName ]
+]
+
 { #category : 'running' }
 TOImageScript >> suitesIn: lines [
 	"Answer the lines that make each suite, the line that names it first."
@@ -695,6 +778,17 @@ TOImageScript >> suitesOfRunner: packageNames seed: seeds [
 	^ (runner runPackages: packageNames) reject: [ :each | each isNil ]
 ]
 
+{ #category : 'snippets' }
+TOImageScript >> testRunningIn: aContext [
+	"Answer the test case whose method is running, or nil."
+
+	| context |
+	context := aContext.
+	[ context isNil or: [ (#( #performTest #runCase ) includes: context selector) and: [ context receiver isKindOf: TestCase ] ] ]
+		whileFalse: [ context := context sender ].
+	^ context ifNotNil: [ context receiver ]
+]
+
 { #category : 'failures' }
 TOImageScript >> textOf: anException [
 	"The text of an exception is computed by the code under test, which can fail again."
@@ -713,14 +807,29 @@ TOImageScript >> textOfFrame: aContext [
 	^ [
 		  ': ' join: {
 				  aContext homeMethod printString.
-				  (' ' join: (aContext sourceNodeExecuted sourceCode substrings: ' 	
-
-')) } ]
+				  (self textOfNode: aContext sourceNodeExecuted) } ]
 		  on: Error
 		  do: [ :error |
 				  ' at ' join: {
 						  aContext homeMethod printString.
 						  aContext pc asString } ]
+]
+
+{ #category : 'failures' }
+TOImageScript >> textOfNode: aNode [
+	"Two statements of a method can have the same text. Then I also say which one it is, by its place in the source."
+
+	| text alike |
+	text := self onOneLine: aNode sourceCode.
+	alike := aNode methodNode allChildren select: [ :each |
+		         each class == aNode class and: [ (self onOneLine: each sourceCode) = text ] ].
+	^ alike size < 2
+		  ifTrue: [ text ]
+		  ifFalse: [
+				  '{1} (number {2} of {3})' format: {
+						  text.
+						  (alike count: [ :each | each stop <= aNode stop ]).
+						  alike size } ]
 ]
 
 { #category : 'state' }
@@ -731,6 +840,19 @@ TOImageScript >> textOfSubscriber: anObject [
 	^ (class includesBehavior: Behavior)
 		  ifTrue: [ anObject name ]
 		  ifFalse: [ 'an instance of ' , class name ]
+]
+
+{ #category : 'state' }
+TOImageScript >> textOfSubscription: aSubscription [
+
+	| action |
+	action := self slot: 'action' of: aSubscription.
+	^ '{1} to {2}{3}' format: {
+			  (self textOfValue: (self slot: 'announcementClass' of: aSubscription) depth: 1).
+			  (self textOfSubscriber: aSubscription subscriber).
+			  (action isSymbol
+				   ifTrue: [ '>>#' , action ]
+				   ifFalse: [ '' ]) }
 ]
 
 { #category : 'state' }
@@ -799,16 +921,9 @@ TOImageScript >> writeAnnouncementsOn: aStream [
 	"Two subscriptions can be alike, so I count them."
 
 	| counts |
-	counts := Bag new.
-	(SystemAnnouncer uniqueInstance instVarNamed: #registry) subscriptions do: [ :each |
-			| action |
-			action := self slot: 'action' of: each.
-			counts add: ('{1} to {2}{3}' format: {
-						 (self textOfValue: (self slot: 'announcementClass' of: each) depth: 1).
-						 (self textOfSubscriber: each subscriber).
-						 (action isSymbol
-							  ifTrue: [ '>>#' , action ]
-							  ifFalse: [ '' ]) }) ].
+	counts := (SystemAnnouncer uniqueInstance instVarNamed: #registry) subscriptions
+		          collect: [ :each | self textOfSubscription: each ]
+		          as: Bag.
 	counts asSet do: [ :each |
 			self
 				write: {

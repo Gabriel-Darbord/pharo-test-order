@@ -35,7 +35,9 @@ A replay gives one of four verdicts, and it is always about the victim:
 | broke | The image crashed, the time was over, or the victim is not in the image. |
 
 Only the second one counts as a reproduction. The text of the exception is not
-compared, because it often holds a time, a hash or a path.
+compared, because it often holds a time, a hash or a path. When a method has the
+same statement more than once, the place of the statement in the method counts
+too.
 
 During the search, TestOrder observes nothing but the results of the tests.
 
@@ -48,15 +50,18 @@ During the search, TestOrder observes nothing but the results of the tests.
 The whole list and the victim alone are both replayed several times
 (`repeats:`).
 
-- The victim never fails: `#notReproduced`. Something else than the order
-  decides, such as another version of the code or the machine.
-- The victim fails alone: `#failsAlone`. No earlier test is needed.
+- The whole list never makes the victim fail, or always in another way than the
+  run says: `#notReproduced`. Something else than the order decides, such as
+  another version of the code or the machine.
+- The victim fails alone: `#failsAlone`. No earlier test is needed. The status is
+  the same when the victim alone fails in another way, because then no list makes
+  it pass, and the report says so.
 - The same list gives different results: `#unstable`. Time or processes decide.
   This is out of reach, and TestOrder stops.
 - The runs do not come to the end of the victim: `#broken`.
 
 The search starts only when the whole list always fails in the same way, and the
-victim alone never does.
+victim alone always passes.
 
 ### 2. Reduce
 
@@ -77,9 +82,16 @@ small class.
 ### 3. Confirm
 
 The final list is replayed several times, and so is the list without each of its
-tests in turn. The status is `#found` only when the first always fails in the
-same way, and when the victim never fails in the same way in the others.
-Otherwise the status is `#unstable`, and the report has the counts.
+tests in turn.
+
+- The list always fails in the same way, and the victim always passes when any
+  one test is left out: `#found`.
+- The list always fails in the same way, but without one of the tests the victim
+  always fails in another way, or the run always breaks: `#notConfirmed`. Such a
+  run does not show that the test is needed.
+- The same list gives different results: `#unstable`.
+
+The report has the counts in each case. Only `#found` goes on to the next steps.
 
 This shows that no single test can be left out. It does not show that the list
 is the shortest one possible: another list, with other tests, can be shorter. If
@@ -89,13 +101,17 @@ depends on the order.
 ### 4. Tests that hide the failure
 
 Some tests repair what the culprit broke. When they run between the culprit and
-the victim, or before both, the victim passes. TestOrder takes the tests of the
-suites that are left and adds them to the list, once before it and once right
-before the victim. When the victim then passes, it reduces the added tests to
-the ones that are needed for this, and names them.
+the victim, or before both, the victim passes. TestOrder takes the suites of the
+run one by one, also those that run after the victim, and adds the tests of the
+suite to the list, once before it and once right before the victim. When the
+victim then passes, it reduces the added tests to the ones that are needed for
+this, and names them.
 
-All these tests are added together first. So a test whose effect is taken back
-by another one is not found. `hiderLimit:` says how many to look for.
+The tests of a suite are added together first. So a test whose effect is taken
+back by another one of its suite is not found. When the run breaks with the
+tests of a suite, or the victim fails in another way, these tests cannot be
+judged, and the report names the suite. `hiderLimit:` says how many to look for
+in each of the two places.
 
 ### 5. Explain
 
@@ -123,8 +139,11 @@ right before the victim. If the victim passes, this part decides. TestOrder
 starts with all the differences and reduces them in the same way as the tests.
 
 It can undo a method, a variable, a global, a subscription and a class that was
-added. It cannot undo a changed definition of a class, a removed class or a
-package without compiling, which would change more. When no difference that can
+added. Each subscription is undone apart from the others. A variable is put back
+together with what its value holds: when a test adds an element to a collection,
+the element is taken out again. TestOrder cannot undo a changed definition of a
+class, a removed class or a package without compiling, which would change more.
+When no difference that can
 be undone decides, the report says so. The reason can also be an object that no
 variable holds, or a file.
 
@@ -135,4 +154,5 @@ variable holds, or a file.
 `TOSnippet` writes code that runs the final list in an image without TestOrder.
 The last test is not protected, so its failure opens a debugger, or ends the
 command line with an error. The snippet is itself run in a fresh copy of the
-image, and the report says whether the victim failed in the same way.
+image. TestOrder compares the failure as in the replays, with the statement that
+failed, and the report says whether the victim failed in the same way.

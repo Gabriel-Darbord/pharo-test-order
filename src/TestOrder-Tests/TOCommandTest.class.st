@@ -148,6 +148,42 @@ TOCommandTest >> testHelp [
 ]
 
 { #category : 'tests' }
+TOCommandTest >> testImageIsNotReplaced [
+	"Every option that names a file to write."
+
+	| image size |
+	image := self imageOption second.
+	size := image asFileReference size.
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	{
+		{
+			'record'.
+			'--packages'.
+			'TestOrder-Planted-Elsewhere'.
+			'--run'.
+			image }.
+		{
+			'find'.
+			'--run'.
+			(self pathOf: 'planted.run').
+			'--victim'.
+			'TOPlantedOneCulpritTest>>#testNeedsNoMark'.
+			'--report'.
+			image }.
+		{
+			'find'.
+			'--run'.
+			(self pathOf: 'planted.run').
+			'--victim'.
+			'TOPlantedOneCulpritTest>>#testNeedsNoMark'.
+			'--snippet'.
+			image } } do: [ :arguments |
+			self assert: (self statusOf: arguments , self imageOption) equals: 1.
+			self assert: (self failureText beginsWith: image , ' is already there').
+			self assert: image asFileReference size equals: size ]
+]
+
+{ #category : 'tests' }
 TOCommandTest >> testImport [
 
 	folder / 'console.txt' writeStreamDo: [ :stream |
@@ -201,6 +237,65 @@ TOCommandTest >> testRecord [
 	run := TORun readFrom: folder / 'all.run'.
 	self assert: run order size equals: 3.
 	self assert: (self printed includesSubstring: '3 tests in 1 suites')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testRecordThatIsStopped [
+	"The planted packages have a test that hangs. The run is written, but a script must see that it is not complete."
+
+	| run |
+	self
+		assert: (self statusOf: {
+					 'record'.
+					 '--packages'.
+					 'TestOrder-Planted'.
+					 '--limit'.
+					 '10'.
+					 '--run'.
+					 (self pathOf: 'all.run') } , self imageOption)
+		equals: 1.
+	self assert: (self failureText beginsWith: 'The run did not come to its end').
+	self assert: (self failureText includesSubstring: 'TOPlantedHangingTest>>#testHangs').
+	run := TORun readFrom: folder / 'all.run'.
+	self assert: run isInterrupted.
+	self assert: run order victim name equals: 'TOPlantedHangingTest>>#testHangs'
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testReportAndSnippetInOneFile [
+
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run').
+					 '--victim'.
+					 'TOPlantedOneCulpritTest>>#testNeedsNoMark'.
+					 '--report'.
+					 (self pathOf: 'both.txt').
+					 '--snippet'.
+					 (self pathOf: 'both.txt') } , self imageOption)
+		equals: 1.
+	self assert: self failureText equals: 'The report and the snippet need two files'.
+	self deny: (folder / 'both.txt') exists
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testRunIsNotReplacedByTheReport [
+
+	self writeRunOf: #( 'TOPlantedOneCulpritTest>>#testLeavesMark' 'TOPlantedOneCulpritTest>>#testNeedsNoMark' ).
+	self
+		assert: (self statusOf: {
+					 'find'.
+					 '--run'.
+					 (self pathOf: 'planted.run').
+					 '--victim'.
+					 'TOPlantedOneCulpritTest>>#testNeedsNoMark'.
+					 '--report'.
+					 (self pathOf: 'planted.run') } , self imageOption)
+		equals: 1.
+	self assert: (TORun readFrom: folder / 'planted.run') order size equals: 2
 ]
 
 { #category : 'private' }

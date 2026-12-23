@@ -26,17 +26,36 @@ TOReport class >> on: anInvestigation [
 		  yourself
 ]
 
+{ #category : 'files' }
+TOReport class >> outputAt: aFileReference [
+	"Answer the file for a report. It replaces only the file of another report."
+
+	^ TOOutputFile at: aFileReference mark: 'TestOrder wrote this report.'
+]
+
 { #category : 'private' }
 TOReport >> answer [
 
-	investigation status = #found ifTrue: [ ^ self answerWhenFound ].
-	investigation status = #failsAlone ifTrue: [
-		^ 'No earlier test is needed: the victim fails in a fresh copy of the image, without any other test.' ].
-	investigation status = #notReproduced ifTrue: [
-		^ 'The victim passed each time that the whole list was replayed, so there is nothing to reduce. Something else than the order of these tests decides: another version of the code, the machine, time, processes, or a test that this image has not.' ].
-	investigation status = #unstable ifTrue: [
+	| status |
+	status := investigation status.
+	status = #found ifTrue: [ ^ self answerWhenFound ].
+	status = #notConfirmed ifTrue: [
+		^ 'The list below makes the victim fail each time. But without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that each of these tests is needed, and TestOrder stops here.' ].
+	status = #failsAlone ifTrue: [ ^ self answerWhenAlone ].
+	status = #notReproduced ifTrue: [ ^ self answerWhenNotReproduced ].
+	status = #unstable ifTrue: [
 		^ 'The same list of tests gave different results. Time or processes decide, and not only the order of the tests. TestOrder cannot explain such a failure, and stops here.' ].
 	^ 'The runs did not come to the end of the victim: ' , investigation brokenReason
+]
+
+{ #category : 'private' }
+TOReport >> answerWhenAlone [
+
+	^ 'No earlier test is needed: the victim fails in a fresh copy of the image, without any other test.'
+	  , (investigation alone isAlwaysReproduction
+			   ifTrue: [ '' ]
+			   ifFalse: [
+				   ' Alone, it fails in another way than with the whole list. TestOrder looks for tests without which the victim passes, and there are none.' ])
 ]
 
 { #category : 'private' }
@@ -49,6 +68,16 @@ TOReport >> answerWhenFound [
 		   ifFalse: [ 'The victim fails when these {2} tests run before it, and each of them is needed: {1}.' ]) format: {
 			  (', ' join: names).
 			  names size }
+]
+
+{ #category : 'private' }
+TOReport >> answerWhenNotReproduced [
+
+	^ investigation whole isAlwaysPass
+		  ifTrue: [
+			  'The victim passed each time that the whole list was replayed, so there is nothing to reduce. Something else than the order of these tests decides: another version of the code, the machine, time, processes, or a test that this image has not.' ]
+		  ifFalse: [
+			  'The victim failed each time that the whole list was replayed, but not in the way that the run says, so this is not the failure to explain. Something else than the order of these tests decides, such as another version of the code or the machine.' ]
 ]
 
 { #category : 'private' }
@@ -115,10 +144,16 @@ TOReport >> textOf: aFailure [
 { #category : 'private' }
 TOReport >> title [
 
-	investigation status = #found ifTrue: [ ^ 'fails after other tests' ].
-	investigation status = #failsAlone ifTrue: [ ^ 'fails without any other test' ].
-	investigation status = #notReproduced ifTrue: [ ^ 'did not fail again' ].
-	investigation status = #unstable ifTrue: [ ^ 'does not always give the same result' ].
+	| status |
+	status := investigation status.
+	status = #found ifTrue: [ ^ 'fails after other tests' ].
+	status = #notConfirmed ifTrue: [ ^ 'fails after other tests, but the list is not confirmed' ].
+	status = #failsAlone ifTrue: [ ^ 'fails without any other test' ].
+	status = #notReproduced ifTrue: [
+			^ investigation whole isAlwaysPass
+				  ifTrue: [ 'did not fail again' ]
+				  ifFalse: [ 'does not fail in the way of the run' ] ].
+	status = #unstable ifTrue: [ ^ 'does not always give the same result' ].
 	^ 'was not reached'
 ]
 
@@ -181,17 +216,19 @@ TOReport >> writeExplanations [
 { #category : 'writing' }
 TOReport >> writeHiders [
 
-	investigation hiders ifEmpty: [ ^ self ].
+	(investigation hiders isEmpty and: [ investigation unjudged isEmpty ]) ifTrue: [ ^ self ].
 	self section: 'Tests that hide the failure'.
-	self line: 'With one of these added to the list, the victim passes. A run that has it in this place does not show the failure.'.
-	stream lf.
-	investigation hiders do: [ :each |
-			self item: ('{1}, {2}' format: {
-						 (' with ' join: (each value collect: [ :test | self code: test name ])).
-						 each key }) ].
-	stream lf.
+	investigation hiders ifNotEmpty: [ :hiders |
+			self line: 'With one of these added to the list, the victim passes. A run that has it in this place does not show the failure.'.
+			stream lf.
+			hiders do: [ :each |
+					self item: ('{1}, {2}' format: {
+								 (' with ' join: (each value collect: [ :test | self code: test name ])).
+								 each key }) ].
+			stream lf ].
 	self line:
-		'The tests of the same suites were added all together first, and then fewer and fewer. A test whose effect another one takes back is not found this way.'.
+		'The tests of each suite of the run were added together, one suite at a time, and then fewer and fewer. A test whose effect another test of its suite takes back is not found this way.'.
+	investigation unjudged isEmpty ifFalse: [ ^ self writeUnjudged ].
 	investigation hasAllHiders ifFalse: [ self line: 'The search stopped after the first ones that it found: there can be more.' ]
 ]
 
@@ -200,7 +237,7 @@ TOReport >> writeList [
 
 	self section: (investigation isFound
 			 ifTrue: [ 'The shortest list found' ]
-			 ifFalse: [ 'The last list, which is not certain' ]).
+			 ifFalse: [ 'The last list, which is not confirmed' ]).
 	investigation finalOrder suites do: [ :suite |
 			self line: suite name , ':'.
 			stream lf.
@@ -254,6 +291,7 @@ TOReport >> writeRun [
 	run imageVersion ifNotEmpty: [ :text | self item: 'Image: ' , text ].
 	run vmVersion ifNotEmpty: [ :text | self item: 'Virtual machine: ' , text ].
 	run origin ifNotEmpty: [ :text | self item: 'Run: ' , text ].
+	run interruption ifNotEmpty: [ :text | self item: 'The run did not come to its end: ' , text ].
 	self item: ('Order: {1} tests, the victim is the last one' format: { (run orderUntil: investigation victim) size }).
 	investigation failure ifNotNil: [ :failure |
 			self item: 'Failure: ' , (self textOf: failure).
@@ -277,9 +315,24 @@ TOReport >> writeSnippet [
 
 { #category : 'writing' }
 TOReport >> writeTitle [
+	"The third line is the mark of a report: see outputAt: on my class side."
 
 	self line: ('# {1} {2}' format: {
 				 (self code: investigation victim name).
 				 self title }).
+	stream lf.
+	self line: 'TestOrder wrote this report.'.
 	stream lf
+]
+
+{ #category : 'writing' }
+TOReport >> writeUnjudged [
+
+	self line:
+		'There can be more: with the tests of these suites, the run broke or the victim failed in another way, so they could not be judged.'.
+	stream lf.
+	investigation unjudged do: [ :each |
+			self item: ('{1}, {2}' format: {
+						 (self code: each value).
+						 each key }) ]
 ]

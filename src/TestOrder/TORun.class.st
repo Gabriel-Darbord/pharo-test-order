@@ -6,9 +6,11 @@ I am written to a file and read back:
 	run writeTo: 'failing.run' asFileReference.
 	TORun readFrom: 'failing.run' asFileReference
 
-The file is text, one line for each suite, resource and test, with fields separated by tabs. TORunFormat describes it.
+The file is text, one line for each suite, resource and test, with fields separated by tabs. TORunFormat describes it. I replace a file only when it holds a run.
 
 TORecorder makes me, from tests that it runs or from what a run on a CI server left. `deprecationsAsErrors` tells that the run treated deprecated messages as errors, as the CI of Pharo does. A replay must do the same, because it decides which tests fail. My `origin` says where I come from, for a reader.
+
+`interruption` says why the run stopped before its end, such as a time limit, and is empty when it came to its end. I hold only the tests that began, so the last one is then the test that was running, and it has no result.
 "
 Class {
 	#name : 'TORun',
@@ -19,7 +21,8 @@ Class {
 		'imageVersion',
 		'vmVersion',
 		'deprecationsAsErrors',
-		'origin'
+		'origin',
+		'interruption'
 	],
 	#category : 'TestOrder-Orders',
 	#package : 'TestOrder',
@@ -32,6 +35,13 @@ TORun class >> order: anOrder [
 	^ self new
 		  order: anOrder;
 		  yourself
+]
+
+{ #category : 'files' }
+TORun class >> outputAt: aFileReference [
+	"Answer the file for a run. It replaces only the file of another run."
+
+	^ TOOutputFile at: aFileReference mark: 'test-order-run'
 ]
 
 { #category : 'instance creation' }
@@ -80,7 +90,26 @@ TORun >> initialize [
 	imageVersion := ''.
 	vmVersion := ''.
 	origin := ''.
+	interruption := ''.
 	deprecationsAsErrors := false
+]
+
+{ #category : 'accessing' }
+TORun >> interruption [
+
+	^ interruption
+]
+
+{ #category : 'accessing' }
+TORun >> interruption: aString [
+
+	interruption := aString
+]
+
+{ #category : 'testing' }
+TORun >> isInterrupted [
+
+	^ interruption isNotEmpty
 ]
 
 { #category : 'accessing' }
@@ -158,6 +187,5 @@ TORun >> vmVersion: aString [
 { #category : 'files' }
 TORun >> writeTo: aFileReference [
 
-	aFileReference ensureDelete.
-	aFileReference writeStreamDo: [ :stream | (TORunFormat on: stream) write: self ]
+	(self class outputAt: aFileReference) write: [ :stream | (TORunFormat on: stream) write: self ]
 ]

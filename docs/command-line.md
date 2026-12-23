@@ -19,8 +19,13 @@ pharo Tools.image clap testorder --help
 A relative path starts at the folder where you type the command.
 
 A command ends with the status 0 when it did its work. It ends with 1, and
-prints the reason, when an option is wrong, when a file is missing, or when
-`find` found no list.
+prints the reason, when an option is wrong, when a file is missing, when
+`find` found no list, or when the run of `record` stopped before its end. The file
+of such a run is still written, with the tests that began.
+
+A subcommand replaces a file only when TestOrder wrote it, as a file of the same
+kind: a run, a report or a snippet. It never replaces an image or another file.
+It checks this before its work begins.
 
 ## Options of every subcommand
 
@@ -60,6 +65,8 @@ pharo Tools.image testorder import --image My.image --console console.txt --repo
 | `--reports` | The folder with the JUnit reports of the build. |
 
 At least one of them is required. [Runs](runs.md) says what each of them holds.
+The command prints the packages and tests that the image does not have, and the
+packages of the console that have no report.
 
 ## `find`
 
@@ -75,7 +82,7 @@ pharo Tools.image testorder find --image My.image --run all.run \
 | `--victim` | The test that fails. Without this option, the run must have exactly one failure. |
 | `--workers` | How many images may run at once. |
 | `--repeat` | How many times a list is replayed to know that its result is stable. |
-| `--hiders` | How many tests that hide the failure to look for. 0 leaves this step out. |
+| `--hiders` | How many tests that hide the failure to look for. 0 leaves this step out. This step replays the list with each suite of the run, so it can be the longest one for a run with many packages. |
 | `--report` | The file for the report. By default, the report goes to the console. |
 | `--snippet` | The file for the code that reproduces the failure. |
 
