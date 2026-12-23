@@ -274,6 +274,12 @@ TOImageScript >> isKeptAsItIs: aClass [
 ]
 
 { #category : 'state' }
+TOImageScript >> isLeaf: anObject kinds: kinds [
+
+	^ (self kindOf: (thisContext objectClass: anObject) in: kinds) first = #leaf
+]
+
+{ #category : 'state' }
 TOImageScript >> isOpaqueClass: aClass [
 	"What these hold is the state of the run, and says nothing about the image."
 
@@ -336,29 +342,40 @@ TOImageScript >> kindOf: aClass in: kinds [
 ]
 
 { #category : 'state' }
+TOImageScript >> levelAfter: aLevel seen: seen kinds: kinds limit: aNumber [
+	"Answer the objects that these ones hold and that are not in seen, and add them there. Stop when there are more than the limit."
+
+	| next |
+	next := OrderedCollection new.
+	aLevel do: [ :each |
+			next size > aNumber ifFalse: [
+					(self partsOf: each kinds: kinds) do: [ :part |
+							((self isLeaf: part kinds: kinds) or: [ seen includes: part ]) ifFalse: [
+									seen add: part.
+									next add: part ] ] ] ].
+	^ next
+]
+
+{ #category : 'state' }
 TOImageScript >> levelsIn: anObject kinds: kinds [
 	"Answer the object, then the objects that it holds, then the ones that these hold, and so on. Each level goes one step further away. I answer complete levels only, and stop before the one that makes too many objects: a part of a level would not be the same part in each run, because the order in a hashed collection differs."
 
-	| limit count levels seen level next |
-	limit := 50000.
-	count := 0.
+	| room levels seen level |
+	room := 50000.
 	levels := OrderedCollection new.
 	seen := IdentitySet new.
 	seen add: anObject.
-	level := (self kindOf: (thisContext objectClass: anObject) in: kinds) first = #leaf
+	level := (self isLeaf: anObject kinds: kinds)
 		         ifTrue: [ #(  ) ]
 		         ifFalse: [ { anObject } ].
-	[ level isEmpty or: [ count + level size > limit ] ] whileFalse: [
+	[ level isEmpty or: [ level size > room ] ] whileFalse: [
 			levels add: level.
-			count := count + level size.
-			next := OrderedCollection new.
-			level do: [ :each |
-					count + next size > limit ifFalse: [
-							(self partsOf: each kinds: kinds) do: [ :part |
-									((self kindOf: (thisContext objectClass: part) in: kinds) first = #leaf or: [ seen includes: part ]) ifFalse: [
-											seen add: part.
-											next add: part ] ] ] ].
-			level := next ].
+			room := room - level size.
+			level := self
+				         levelAfter: level
+				         seen: seen
+				         kinds: kinds
+				         limit: room ].
 	^ levels
 ]
 
