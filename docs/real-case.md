@@ -7,7 +7,7 @@ The author of the issue found the cause. `MCPatchTest` installs the method
 test has read the stamps.
 
 This page says what TestOrder finds when it gets only a failing run and the name
-of the victim. All of it was measured on 22 December 2026, on macOS arm64, with
+of the victim. All of it was measured on 22 and 23 December 2026, on macOS arm64, with
 the image `Pharo15.0-SNAPSHOT.build.319.sha.7692322202.arch.64bit.zip` of
 <https://files.pharo.org/image/150/>.
 
@@ -16,7 +16,8 @@ the image `Pharo15.0-SNAPSHOT.build.319.sha.7692322202.arch.64bit.zip` of
 The issue names four builds of pull requests that failed. Their consoles and
 their JUnit reports give the exact order of all the packages and all the tests.
 Tests that the image of build 319 does not have were left out: at most 37 tests
-of a run, and none before the victim.
+of a run, and none before the victim. Each of the four builds left a report for
+every package.
 
 The victim alone passes. Each of the four orders, up to the victim, makes it
 fail in the same way, each time that it is replayed. So the failure can be seen
@@ -94,7 +95,8 @@ Two pairs of tests do the same, when they run one after the other there:
 - `MCSerializationTest>>#testStSerialization` and then
   `MCPackageTest>>#testUnload`
 
-TestOrder tried the tests of all the 266 packages of the run. In this place it
+Each of these five answers was replayed ten times, and the victim passed each time.
+TestOrder tried the tests of all the 267 packages of the run. In this place it
 stopped at the first five answers, which is its limit when no other is given. When
 the tests of a package run before the list instead, none of them hides the
 failure.
