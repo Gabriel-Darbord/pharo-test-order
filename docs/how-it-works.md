@@ -141,11 +141,17 @@ For a variable and for a global, the state has two things: the value as a text,
 down to some depth, and one number for all that the value holds. So TestOrder
 also sees a change that is far inside a value, such as an element of a large
 collection. It cannot show this change, and then the report says only that
-something in the value changed. The number has limits too:
+something in the value changed. The number of an object counts the numbers of all
+that it holds, and their order when it has one. So TestOrder also sees that two
+elements changed places. The number has limits too:
 
 - It counts the objects that are nearest to the variable first, and stops before
   the step that would make more than 50000 objects. A change further away is not
   seen.
+- Two objects that hold the same have the same number. When only these change
+  places, nothing is seen.
+- Objects at the same distance from the variable can hold each other. The number
+  follows at most seven such steps, one after the other.
 - It does not look inside a process, a semaphore, a block, a weak array, a
   package or an object that belongs to the virtual machine. These hold the state
   of the run.

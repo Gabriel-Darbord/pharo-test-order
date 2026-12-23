@@ -78,24 +78,23 @@ TOPlantedCasesTest >> replayer [
 
 { #category : 'tests' }
 TOPlantedCasesTest >> testChangeFarInsideAValue [
-	"A change that a short text of the value does not show: far down, in a large collection, or at the end of a long text."
+	"A change that a short text of the value does not show: far down, in a large collection, at the end of a long text, or two parts that change places."
 
 	#( 'Chain' 'testChangesTheChain' 'testChainIsAsItWas' 'Table' 'testChangesTheTable' 'testTableIsAsItWas' 'List' 'testChangesTheList'
-	   'testListIsAsItWas' 'Letters' 'testChangesTheLetters' 'testLettersAreAsTheyWere' )
-		groupsOf: 3
-		atATimeDo: [ :variable :culprit :victim |
-				self
-					investigate: { ('Planted' -> {
-							 'TOPlantedOneCulpritTest>>#testAddsNumbers'.
-							 ('TOPlantedDeepTest>>#' , culprit).
-							 ('TOPlantedDeepTest>>#' , victim) }) }
-					checking: [ :investigation |
-							self assert: investigation finds: { ('TOPlantedDeepTest>>#' , culprit) }.
-							self
-								assert: investigation
-								explains:
-								{ ('The variable TOPlantedDeepTest>>{1}: something in its value changed, too far inside to show it here' format:
-									 { variable }) } ] ]
+	   'testListIsAsItWas' 'Letters' 'testChangesTheLetters' 'testLettersAreAsTheyWere' 'Drawers' 'testExchangesTwoDrawers'
+	   'testDrawersAreInTheirPlaces' ) groupsOf: 3 atATimeDo: [ :variable :culprit :victim |
+			self
+				investigate: { ('Planted' -> {
+						 'TOPlantedOneCulpritTest>>#testAddsNumbers'.
+						 ('TOPlantedDeepTest>>#' , culprit).
+						 ('TOPlantedDeepTest>>#' , victim) }) }
+				checking: [ :investigation |
+						self assert: investigation finds: { ('TOPlantedDeepTest>>#' , culprit) }.
+						self
+							assert: investigation
+							explains:
+							{ ('The variable TOPlantedDeepTest>>{1}: something in its value changed, too far inside to show it here' format:
+								 { variable }) } ] ]
 ]
 
 { #category : 'tests' }

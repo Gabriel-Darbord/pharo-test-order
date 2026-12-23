@@ -63,12 +63,7 @@ TOJUnitReader >> readAttributesOn: aStream names: required [
 TOJUnitReader >> readFile: aFileReference [
 	"A file that was cut, or that is something else, must not give a part of an order without a word."
 
-	[
-		| text |
-		text := aFileReference contents.
-		self readReport: text readStream.
-		((text includesSubstring: '<testcase') and: [ (text includesSubstring: '</testsuite') not ]) ifTrue: [
-			TOError signal: 'it ends before the end of its testsuite' ] ]
+	[ self readReport: aFileReference contents readStream ]
 		on: TOError , ZnCharacterEncodingError
 		do: [ :error |
 				TOError signal: ('The report {1} cannot be read: {2}' format: {
@@ -88,29 +83,30 @@ TOJUnitReader >> readFolder: aFileReference [
 
 { #category : 'reading' }
 TOJUnitReader >> readNameOn: aStream [
+	"The name of the end of an element begins with a slash."
 
 	^ String streamContents: [ :name |
-		  [ aStream atEnd or: [ aStream peek isSeparator or: [ '>/' includes: aStream peek ] ] ] whileFalse: [
-			  name nextPut: aStream next ] ]
+			  (aStream peekFor: $/) ifTrue: [ name nextPut: $/ ].
+			  [ aStream atEnd or: [ aStream peek isSeparator or: [ '>/' includes: aStream peek ] ] ] whileFalse: [
+				  name nextPut: aStream next ] ]
 ]
 
 { #category : 'reading' }
 TOJUnitReader >> readReport: aStream [
+	"Each testsuite must have its end, also one without tests: the file can be cut before the first test."
 
-	| tests |
+	| tests open |
 	tests := nil.
+	open := 0.
 	[
 		aStream skipTo: $<.
 		aStream atEnd ] whileFalse: [
 			| name |
 			name := self readNameOn: aStream.
+			name = '/testsuite' ifTrue: [ open := open - 1 ].
 			name = 'testsuite' ifTrue: [
-					| attributes |
-					attributes := self readAttributesOn: aStream names: #( 'name' ).
-					tests := OrderedCollection new.
-					suites at: (attributes at: 'name') put: {
-							attributes.
-							tests } ].
+					tests := self readSuiteOn: aStream.
+					aStream peek = $/ ifFalse: [ open := open + 1 ] ].
 			name = 'testcase' ifTrue: [
 					tests ifNil: [ TOError signal: 'it has a testcase outside of a testsuite' ].
 					tests add: {
@@ -119,7 +115,21 @@ TOJUnitReader >> readReport: aStream [
 			(#( 'failure' 'error' 'skipped' ) includes: name) ifTrue: [
 					tests isEmptyOrNil ifTrue: [ TOError signal: ('it has a {1} outside of a testcase' format: { name }) ].
 					tests last at: 2 put: (self resultFor: name attributes: (self readAttributesOn: aStream names: #(  ))) ] ].
-	tests ifNil: [ TOError signal: 'it has no testsuite' ]
+	tests ifNil: [ TOError signal: 'it has no testsuite' ].
+	open > 0 ifTrue: [ TOError signal: 'it ends before the end of its testsuite' ]
+]
+
+{ #category : 'reading' }
+TOJUnitReader >> readSuiteOn: aStream [
+	"Answer the collection for the tests of the suite."
+
+	| attributes tests |
+	attributes := self readAttributesOn: aStream names: #( 'name' ).
+	tests := OrderedCollection new.
+	suites at: (attributes at: 'name') put: {
+			attributes.
+			tests }.
+	^ tests
 ]
 
 { #category : 'reading' }

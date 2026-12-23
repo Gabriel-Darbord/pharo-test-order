@@ -335,6 +335,33 @@ TOImageScript >> kindOf: aClass in: kinds [
 				  (self isPrintedClass: aClass) } ]
 ]
 
+{ #category : 'state' }
+TOImageScript >> levelsIn: anObject kinds: kinds [
+	"Answer the object, then the objects that it holds, then the ones that these hold, and so on. Each level goes one step further away. I answer complete levels only, and stop before the one that makes too many objects: a part of a level would not be the same part in each run, because the order in a hashed collection differs."
+
+	| limit count levels seen level next |
+	limit := 50000.
+	count := 0.
+	levels := OrderedCollection new.
+	seen := IdentitySet new.
+	seen add: anObject.
+	level := (self kindOf: (thisContext objectClass: anObject) in: kinds) first = #leaf
+		         ifTrue: [ #(  ) ]
+		         ifFalse: [ { anObject } ].
+	[ level isEmpty or: [ count + level size > limit ] ] whileFalse: [
+			levels add: level.
+			count := count + level size.
+			next := OrderedCollection new.
+			level do: [ :each |
+					count + next size > limit ifFalse: [
+							(self partsOf: each kinds: kinds) do: [ :part |
+									((self kindOf: (thisContext objectClass: part) in: kinds) first = #leaf or: [ seen includes: part ]) ifFalse: [
+											seen add: part.
+											next add: part ] ] ] ].
+			level := next ].
+	^ levels
+]
+
 { #category : 'lines' }
 TOImageScript >> linesIn: aPath [
 	"Answer the fields of each line."
@@ -534,38 +561,55 @@ TOImageScript >> methodNamed: aName [
 ]
 
 { #category : 'state' }
-TOImageScript >> numberOf: anObject knowing: numbers kinds: kinds [
-	"The number changes when the object holds something else, or in another order. The order in a hashed collection does not count."
+TOImageScript >> mixed: aNumber [
+	"Answer another number of 30 bits. Without this, the numbers of two objects that exchange what they hold add up to the same sum."
 
-	| class kind number |
-	class := thisContext objectClass: anObject.
-	kind := self kindOf: class in: kinds.
+	| one two |
+	one := (aNumber bitXor: aNumber >> 15) * 739982445 bitAnd: 16r3FFFFFFF.
+	two := (one bitXor: one >> 12) * 695872825 bitAnd: 16r3FFFFFFF.
+	^ two bitXor: two >> 15
+]
+
+{ #category : 'state' }
+TOImageScript >> numberOf: anObject knowing: numbers kinds: kinds [
+	"The number changes when the object holds something else, or in another order. The order in a hashed collection does not count. A part without a number counts by its class."
+
+	| kind number |
+	kind := self kindOf: (thisContext objectClass: anObject) in: kinds.
 	number := kind second.
 	kind first = #bits ifTrue: [
 			1 to: (thisContext objectSize: anObject) do: [ :index |
-			number := number * 31 + (thisContext object: anObject basicAt: index) bitAnd: 16r3FFFFFFF ] ].
-	(self partsOf: anObject kinds: kinds) do: [ :part |
-			| one |
-			one := numbers at: part ifAbsent: [ self numberOfLeaf: part kinds: kinds ].
-			number := kind first = #hashed
-				          ifTrue: [ number + (one * 1664525 + 1013904223 bitAnd: 16r3FFFFFFF) bitAnd: 16r3FFFFFFF ]
-				          ifFalse: [ number * 31 + one bitAnd: 16r3FFFFFFF ] ].
-	^ number
+			number := number * 1664525 + (thisContext object: anObject basicAt: index) bitAnd: 16r3FFFFFFF ] ].
+	kind first = #hashed ifTrue: [
+			(self elementsOfHashed: anObject) do: [ :each |
+				number := number + (self mixed: (numbers at: each ifAbsent: [ self numberOfLeaf: each kinds: kinds ])) ] ].
+	(kind first = #hashed
+		 ifTrue: [ self slotsOfHashed: anObject ]
+		 ifFalse: [ self partsOf: anObject kinds: kinds ]) do: [ :each |
+		number := number * 1664525 + (numbers at: each ifAbsent: [ self numberOfLeaf: each kinds: kinds ]) bitAnd: 16r3FFFFFFF ].
+	^ self mixed: number
 ]
 
 { #category : 'state' }
 TOImageScript >> numberOfContents: anObject [
-	"Answer one number for all that the object holds, however deep, as objectsIn:kinds: finds it. Two runs that hold the same have the same number. The second round adds to the number of each object the numbers of those that it holds."
+	"Answer one number for all that the object holds, however deep, as levelsIn:kinds: finds it. Two runs that hold the same have the same number. I number the furthest objects first, so the number of an object counts all that it holds further away. For what it holds at its own level or nearer, it counts the number of the round before. So I do more rounds, as long as they tell more objects apart. The objects of a level get their numbers together, because their order can differ from run to run."
 
-	| kinds objects none numbers |
+	| kinds levels numbers different before rounds |
 	kinds := IdentityDictionary new.
-	objects := self objectsIn: anObject kinds: kinds.
-	none := IdentityDictionary new.
+	levels := self levelsIn: anObject kinds: kinds.
 	numbers := IdentityDictionary new.
-	objects do: [ :each | numbers at: each put: (self numberOf: each knowing: none kinds: kinds) ].
-	^ objects
-		  inject: (self numberOfLeaf: anObject kinds: kinds)
-		  into: [ :sum :each | sum + (self numberOf: each knowing: numbers kinds: kinds) ]
+	different := 0.
+	before := -1.
+	rounds := 0.
+	[ different > before and: [ rounds < 8 ] ] whileTrue: [
+			levels reverseDo: [ :level |
+					| found |
+					found := level collect: [ :each | self numberOf: each knowing: numbers kinds: kinds ].
+					level with: found do: [ :each :number | numbers at: each put: number ] ].
+			before := different.
+			different := (IdentitySet withAll: numbers values) size.
+			rounds := rounds + 1 ].
+	^ numbers inject: (self numberOfLeaf: anObject kinds: kinds) into: [ :sum :each | sum + each ]
 ]
 
 { #category : 'state' }
@@ -575,13 +619,13 @@ TOImageScript >> numberOfLeaf: anObject kinds: kinds [
 	| kind |
 	kind := self kindOf: (thisContext objectClass: anObject) in: kinds.
 	^ anObject == nil
-		  ifTrue: [ 7 ]
+		  ifTrue: [ 16r2F6E2B1 ]
 		  ifFalse: [
 				  kind third
 					  ifFalse: [ kind second ]
 					  ifTrue: [
 							  (thisContext objectClass: anObject) == SmallInteger
-								  ifTrue: [ (anObject bitXor: anObject >> 30) bitAnd: 16r3FFFFFFF ]
+								  ifTrue: [ (anObject bitAnd: 16r3FFFFFFF) + ((anObject >> 30 bitAnd: 16r3FFFFFFF) * 1664525) bitAnd: 16r3FFFFFFF ]
 								  ifFalse: [
 										  self numberOfText: ((anObject isKindOf: String)
 												   ifTrue: [ anObject ]
@@ -593,31 +637,6 @@ TOImageScript >> numberOfText: aString [
 	"The same text has the same number in each copy."
 
 	^ (String stringHash: aString initialHash: 0) bitAnd: 16r3FFFFFFF
-]
-
-{ #category : 'state' }
-TOImageScript >> objectsIn: anObject kinds: kinds [
-	"Answer the object, the objects that it holds, the ones that these hold, and so on. Each step goes one further away. I answer complete steps only, and stop before the step that makes too many objects: a part of a step would not be the same part in each run, because the order in a hashed collection differs."
-
-	| limit found seen level next |
-	limit := 50000.
-	found := OrderedCollection new.
-	seen := IdentitySet new.
-	seen add: anObject.
-	level := (self kindOf: (thisContext objectClass: anObject) in: kinds) first = #leaf
-		         ifTrue: [ #(  ) ]
-		         ifFalse: [ { anObject } ].
-	[ level isEmpty or: [ found size + level size > limit ] ] whileFalse: [
-			found addAll: level.
-			next := OrderedCollection new.
-			level do: [ :each |
-					found size + next size > limit ifFalse: [
-							(self partsOf: each kinds: kinds) do: [ :part |
-									((self kindOf: (thisContext objectClass: part) in: kinds) first = #leaf or: [ seen includes: part ]) ifFalse: [
-											seen add: part.
-											next add: part ] ] ] ].
-			level := next ].
-	^ found
 ]
 
 { #category : 'failures' }
@@ -779,11 +798,12 @@ TOImageScript >> rememberContentsOf: anObject in: graph [
 	| kinds |
 	kinds := IdentityDictionary new.
 	self rememberText: anObject in: graph.
-	(self objectsIn: anObject kinds: kinds) do: [ :each |
-			self rememberObject: each in: graph.
-			(self kindOf: (thisContext objectClass: each) in: kinds) first = #hashed ifTrue: [
-				self rememberObject: (self slot: 'array' of: each) in: graph ].
-			(self partsOf: each kinds: kinds) do: [ :part | self rememberText: part in: graph ] ]
+	(self levelsIn: anObject kinds: kinds) do: [ :level |
+			level do: [ :each |
+					self rememberObject: each in: graph.
+					(self kindOf: (thisContext objectClass: each) in: kinds) first = #hashed ifTrue: [
+						self rememberObject: (self slot: 'array' of: each) in: graph ].
+					(self partsOf: each kinds: kinds) do: [ :part | self rememberText: part in: graph ] ] ]
 ]
 
 { #category : 'undoing' }

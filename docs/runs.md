@@ -92,9 +92,9 @@ recorder missing
 - Without the console, `runFromReports:` orders the packages by the time of day
   in the reports. This is wrong for a run that goes past midnight.
 
-A report that was cut, or a file that is no report, is an error that names the
-file. Take the file away to go on without it: the image then gives the order of
-the tests of this package, as above.
+A report that was cut, also before its first test, or a file that is no report,
+is an error that names the file. Take the file away to go on without it: the
+image then gives the order of the tests of this package, as above.
 
 `missing` answers the packages and the tests that the image does not have. This
 happens when the build had other code than the image. They are left out of the

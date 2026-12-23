@@ -59,6 +59,20 @@ TOJUnitReaderTest >> testFolderWithoutReports [
 ]
 
 { #category : 'tests' }
+TOJUnitReaderTest >> testReportCutBeforeItsFirstTest [
+	"The package must not disappear from the run without a word, also when the other reports are complete."
+
+	| folder |
+	folder := self folder.
+	folder / 'Tests-Cut.xml' writeStreamDo: [ :stream | stream << (String lf join: (self firstReport lines first: 2)) ].
+	self
+		should: [ TOJUnitReader readFrom: folder ]
+		raise: TOError
+		whoseDescriptionIncludes: 'Tests-Cut.xml cannot be read: it ends before the end of its testsuite'
+		description: 'The report was cut'
+]
+
+{ #category : 'tests' }
 TOJUnitReaderTest >> testReportWithoutItsTime [
 	"The time gives the order of the packages when there is no console."
 
@@ -91,6 +105,17 @@ TOJUnitReaderTest >> testReportsThatCannotBeRead [
 				raise: TOError
 				whoseDescriptionIncludes: reason
 				description: text ]
+]
+
+{ #category : 'tests' }
+TOJUnitReaderTest >> testReportsWithoutTests [
+
+	| reader |
+	reader := TOJUnitReader new.
+	#( '<testsuite name="{1}" tests="0"></testsuite>' '<testsuite name="{1}" tests="0"/>' ) with: #( 'A' 'B' ) do: [ :text :name |
+			reader readReport: (text format: { name }) readStream.
+			self assert: (reader hasReportOf: name).
+			self assertEmpty: (reader testsOf: name) ]
 ]
 
 { #category : 'tests' }

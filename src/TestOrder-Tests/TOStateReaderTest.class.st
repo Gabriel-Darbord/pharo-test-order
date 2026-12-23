@@ -121,6 +121,68 @@ TOStateReaderTest >> testNumberOfContents [
 ]
 
 { #category : 'tests' }
+TOStateReaderTest >> testNumberOfContentsAfterAnExchange [
+	"Two collections that hold different things change places, in a large dictionary and in a long list."
+
+	| script lists table before |
+	script := TOImageScript new.
+	lists := (1 to: 3000) collect: [ :each | OrderedCollection with: each ] as: OrderedCollection.
+	table := Dictionary new.
+	lists withIndexDo: [ :each :index | table at: index put: each ].
+	before := script numberOfContents: table.
+	table
+		at: 2500 put: (lists at: 2501);
+		at: 2501 put: (lists at: 2500).
+	self deny: (script numberOfContents: table) equals: before.
+	table
+		at: 2500 put: (lists at: 2500);
+		at: 2501 put: (lists at: 2501).
+	self assert: (script numberOfContents: table) equals: before.
+	before := script numberOfContents: lists.
+	lists swap: 250 with: 251.
+	self deny: (script numberOfContents: lists) equals: before
+]
+
+{ #category : 'tests' }
+TOStateReaderTest >> testNumberOfContentsWithLinks [
+	"The value holds two lists, and also the two associations that hold these lists. So all four are at the same distance."
+
+	| script one two |
+	script := TOImageScript new.
+	one := OrderedCollection with: 1.
+	two := OrderedCollection with: 2.
+	self
+		deny: (script numberOfContents: {
+					 one.
+					 two.
+					 (#one -> one).
+					 (#two -> two) })
+		equals: (script numberOfContents: {
+					 one.
+					 two.
+					 (#one -> two).
+					 (#two -> one) })
+]
+
+{ #category : 'tests' }
+TOStateReaderTest >> testNumberOfContentsWithSmallNumbers [
+	"The parts have the same sum before and after the change."
+
+	| script |
+	script := TOImageScript new.
+	#( #( 0 -1 ) #( 7 nil ) #( 1 32 ) ) do: [ :each |
+		self deny: (script numberOfContents: each) equals: (script numberOfContents: each reversed) ].
+	self deny: (script numberOfContents: #( 1 4 ) asSet) equals: (script numberOfContents: #( 2 3 ) asSet).
+	self
+		deny: (script numberOfContents: {
+					 (1 -> 10).
+					 (2 -> 20) } asDictionary)
+		equals: (script numberOfContents: {
+					 (1 -> 20).
+					 (2 -> 10) } asDictionary)
+]
+
+{ #category : 'tests' }
 TOStateReaderTest >> testRestoreContents [
 	"All that a value holds is put back, with the same objects."
 

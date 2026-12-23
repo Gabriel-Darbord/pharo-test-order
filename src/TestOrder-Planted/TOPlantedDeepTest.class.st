@@ -5,6 +5,7 @@ I am a set of planted cases: culprits that change something far inside the value
 - testChangesTheTable changes one value in a dictionary of 3000 numbers, in the class variable Table. Its victim is testTableIsAsItWas.
 - testChangesTheList changes the element 250 of a list of 300, in the class variable List. Its victim is testListIsAsItWas.
 - testChangesTheLetters changes the letter 350 of a text of 400, in the class variable Letters. Its victim is testLettersAreAsTheyWere.
+- testExchangesTwoDrawers exchanges two values in a dictionary of 3000 lists, in the class variable Drawers. No list changes. Its victim is testDrawersAreInTheirPlaces.
 - The right answer names the variable, although a short text of its value does not show the change.
 
 My victims fail in some orders, and must: I show what TestOrder finds. Do not repair me.
@@ -15,6 +16,7 @@ Class {
 	#superclass : 'TestCase',
 	#classVars : [
 		'Chain',
+		'Drawers',
 		'Letters',
 		'List',
 		'Table'
@@ -29,6 +31,8 @@ TOPlantedDeepTest class >> initialize [
 	Chain := 1 -> (2 -> (3 -> (4 -> (5 -> 'end')))).
 	Table := Dictionary new.
 	1 to: 3000 do: [ :each | Table at: each put: 0 ].
+	Drawers := Dictionary new.
+	1 to: 3000 do: [ :each | Drawers at: each put: (OrderedCollection with: each) ].
 	List := OrderedCollection withAll: (1 to: 300).
 	Letters := String new: 400 withAll: $a
 ]
@@ -65,6 +69,22 @@ TOPlantedDeepTest >> testChangesTheTable [
 
 	Table at: 2500 put: 1.
 	self assert: Table size equals: 3000
+]
+
+{ #category : 'tests' }
+TOPlantedDeepTest >> testDrawersAreInTheirPlaces [
+
+	self assert: (Drawers at: 2500) first equals: 2500
+]
+
+{ #category : 'tests' }
+TOPlantedDeepTest >> testExchangesTwoDrawers [
+
+	| drawer |
+	drawer := Drawers at: 2500.
+	Drawers at: 2500 put: (Drawers at: 2501).
+	Drawers at: 2501 put: drawer.
+	self assert: Drawers size equals: 3000
 ]
 
 { #category : 'tests' }
