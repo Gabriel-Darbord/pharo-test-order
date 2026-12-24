@@ -78,9 +78,16 @@ TOCommand >> fileAt: aSymbol [
 TOCommand >> fileAt: aSymbol ifAbsent: aBlock [
 	"A path starts at the folder of the shell. For Pharo it would be the folder of the image."
 
-	| folder |
-	folder := OSEnvironment current at: 'PWD' ifAbsent: [ FileSystem disk workingDirectoryPath pathString ].
-	^ folder asFileReference resolve: (self option: aSymbol ifAbsent: [ ^ aBlock value ])
+	^ self folderOfTheShell asFileReference resolve: (self option: aSymbol ifAbsent: [ ^ aBlock value ])
+]
+
+{ #category : 'private' }
+TOCommand >> folderOfTheShell [
+	"The variable PWD can be there on Windows too, but it is the one of an older shell then."
+
+	^ TOWindows isActive
+		  ifTrue: [ TOWindows current workingDirectory ]
+		  ifFalse: [ OSEnvironment current at: 'PWD' ifAbsent: [ FileSystem disk workingDirectoryPath pathString ] ]
 ]
 
 { #category : 'options' }

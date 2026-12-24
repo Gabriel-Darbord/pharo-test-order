@@ -16,4 +16,4 @@
 - Refuse to write a run, a report or a snippet over a file of another kind, such
   as an image, or under the name of a file that belongs to an image.
 - The command `testorder`, with `record`, `import` and `find`.
-- Pharo 13, 14 and 15.
+- Pharo 13, 14 and 15, on macOS, Linux and Windows.

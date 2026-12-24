@@ -100,6 +100,11 @@ kinds stay, for these reasons:
 README names. The job `All jobs passed` is the one to require. `optional.yml`
 runs them on the development version, which a change in Pharo can break.
 
+smalltalkCI does not run Pharo on Windows. So `ci.yml` has one more job, which
+gets Pharo from files.pharo.org and runs, on Windows, the tests that start copies
+of an image: `TOImageCopyTest`, `TOReplayerTest`, `TORecorderTest`,
+`TOCommandTest` and `TOOutputFileTest`.
+
 Both measure the coverage of `TestOrder`. For this, smalltalkCI puts an object
 of its own in the place of each method until the method runs. Code that reads
 methods, such as `TOScriptWriter`, must work with these objects too. They are not

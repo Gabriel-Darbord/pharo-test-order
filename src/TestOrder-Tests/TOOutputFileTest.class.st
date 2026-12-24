@@ -37,7 +37,10 @@ TOOutputFileTest >> tearDown [
 { #category : 'tests' }
 TOOutputFileTest >> testKeepsAFileBehindALink [
 
+	"Windows lets only an administrator make such a link."
+
 	| other link |
+	TOWindows isActive ifTrue: [ ^ self skip ].
 	other := self make: 'other.txt' with: 'work of the user'.
 	link := folder / 'link.txt'.
 	LibC runCommand: ('ln -s "{1}" "{2}"' format: {

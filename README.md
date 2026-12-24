@@ -25,7 +25,7 @@ Metacello new
 	load
 ```
 
-TestOrder works on macOS and Linux.
+TestOrder works on macOS, Linux and Windows.
 
 ## An example
 
@@ -100,7 +100,6 @@ place of `testorder`.
 - What tests write outside the image. Each copy has its own home folder and its
   own folder for temporary files, but a test that writes at a fixed place on
   the disk writes there each time.
-- Windows.
 
 ## Documentation
 

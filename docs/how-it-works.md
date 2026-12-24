@@ -11,6 +11,10 @@ image and of its changes file. Each copy is in a folder of its own, with its own
 home folder and its own folder for temporary files. The copy is deleted when the
 replay ends. When a replay takes longer than the time limit, it is stopped.
 
+A small script outside of Pharo makes the copy, starts it and stops it at the
+limit: a shell script on macOS and Linux (`TOUnixImageCopy`), and a PowerShell
+script on Windows (`TOWindowsImageCopy`).
+
 Nothing is loaded in the copy. Loading code compiles methods, announces changes
 and fills caches, and any of these can hide the failure. The copy runs one piece
 of code, which `TOScriptWriter` makes from the methods of `TOImageScript`. So

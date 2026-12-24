@@ -31,12 +31,54 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         timeout-minutes: 30
 
+  # smalltalkCI does not run Pharo on Windows, so this job takes Pharo itself.
+  # It runs the tests that start copies of an image, and no more of them than
+  # is needed to see that the copies work there.
+  windows:
+    runs-on: windows-latest
+    name: Pharo64-14 on Windows
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Get Pharo
+        run: |
+          mkdir pharo | Out-Null
+          Invoke-WebRequest https://files.pharo.org/image/140/latest-64.zip -OutFile image.zip
+          Invoke-WebRequest https://files.pharo.org/get-files/140/pharo-vm-Windows-x86_64-stable.zip -OutFile vm.zip
+          Expand-Archive image.zip pharo
+          Expand-Archive vm.zip pharo/vm
+          Get-ChildItem pharo/*.image, pharo/*.changes | Rename-Item -NewName { 'Pharo' + $_.Extension }
+      - name: Load the tests
+        run: |
+          $source = "$env:GITHUB_WORKSPACE/src".Replace('\', '/')
+          pharo/vm/PharoConsole.exe --headless pharo/Pharo.image eval --save "Metacello new baseline: 'TestOrder'; repository: 'tonel://$source'; load: 'Tests'"
+          exit $LASTEXITCODE
+        timeout-minutes: 10
+      - name: Run the tests that start copies
+        run: |
+          pharo/vm/PharoConsole.exe --headless pharo/Pharo.image eval "
+            | suite result |
+            suite := TestSuite named: 'Copies on Windows'.
+            { TOImageCopyTest. TOReplayerTest. TORecorderTest. TOCommandTest. TOOutputFileTest }
+              do: [ :each | suite addTest: each buildSuite ].
+            result := suite run.
+            result errors asArray , result failures asArray
+              do: [ :each | Stdio stdout << each printString; lf ].
+            Stdio stdout << result printString; lf.
+            result hasPassed ifFalse: [ Smalltalk exitFailure ]"
+          exit $LASTEXITCODE
+        env:
+          TESTORDER_WORKERS: 2
+        timeout-minutes: 20
+
   # The one check to require.
   gate:
     name: All jobs passed
-    needs: [ build ]
+    needs: [ build, windows ]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check every job
-        run: test "${{ needs.build.result }}" = success
+        run: test "${{ needs.build.result }} ${{ needs.windows.result }}" = "success success"

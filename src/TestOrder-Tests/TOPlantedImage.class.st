@@ -41,14 +41,9 @@ TOPlantedImage >> loadPackages [
 
 	| status limit |
 	status := folder / 'status'.
-	LibC runCommand:
-		('("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < /dev/null; echo $? > "{5}.new"; mv "{5}.new" "{5}") > /dev/null 2>&1 &'
-			 format: {
-					 Smalltalk vm fullPath.
-					 self imageFile fullName.
-					 (folder / 'load.st') fullName.
-					 (folder / 'output.txt') fullName.
-					 status fullName }).
+	TOWindows isActive
+		ifTrue: [ self startWindowsLoadInto: status ]
+		ifFalse: [ self startUnixLoadInto: status ].
 	limit := DateAndTime now + 2 minutes.
 	[ status exists ] whileFalse: [
 			DateAndTime now > limit ifTrue: [ self error: 'The planted cases were not loaded in two minutes' ].
@@ -81,6 +76,33 @@ TOPlantedImage >> setUp [
 	self plantedPackageNames do: [ :each | self writePackage: each ].
 	folder / 'load.st' writeStreamDo: [ :stream | self writeScriptOn: stream ].
 	self loadPackages
+]
+
+{ #category : 'private' }
+TOPlantedImage >> startUnixLoadInto: aFile [
+
+	LibC runCommand:
+		('("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < /dev/null; echo $? > "{5}.new"; mv "{5}.new" "{5}") > /dev/null 2>&1 &'
+			 format: {
+					 Smalltalk vm fullPath.
+					 self imageFile fullName.
+					 (folder / 'load.st') fullName.
+					 (folder / 'output.txt') fullName.
+					 aFile fullName })
+]
+
+{ #category : 'private' }
+TOPlantedImage >> startWindowsLoadInto: aFile [
+	"PharoConsole.exe is the virtual machine that a shell waits for."
+
+	TOWindows current run:
+		('cmd.exe /s /c "("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < NUL && (echo 0) > "{5}.new" || (echo 1) > "{5}.new") & move "{5}.new" "{5}""'
+			 format: {
+					 (Smalltalk vm fullPath asFileReference parent / 'PharoConsole.exe') fullName.
+					 self imageFile fullName.
+					 (folder / 'load.st') fullName.
+					 (folder / 'output.txt') fullName.
+					 aFile fullName })
 ]
 
 { #category : 'accessing' }

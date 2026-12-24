@@ -18,6 +18,9 @@ pharo Tools.image clap testorder --help
 
 A relative path starts at the folder where you type the command.
 
+On Windows, use `PharoConsole.exe`, which is next to `Pharo.exe`. A shell waits
+for it and shows what it prints.
+
 A command ends with the status 0 when it did its work. It ends with 1, and
 prints the reason, when an option is wrong, when a file is missing or cannot be
 read as what it should be, when `find` found no list, when a run has no test, or when the run of `record` stopped
