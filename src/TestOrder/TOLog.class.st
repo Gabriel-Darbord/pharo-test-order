@@ -23,7 +23,8 @@ Class {
 		'exitCode',
 		'output',
 		'begun',
-		'places'
+		'places',
+		'sights'
 	],
 	#category : 'TestOrder-Replay',
 	#package : 'TestOrder',
@@ -96,6 +97,7 @@ TOLog >> initialize [
 	missing := Set new.
 	begun := Set new.
 	resources := OrderedCollection new.
+	sights := OrderedCollection new.
 	imageVersion := ''.
 	vmVersion := ''.
 	isDone := false.
@@ -200,13 +202,17 @@ TOLog >> readLine: fields [
 	fields size < 2 ifTrue: [ ^ self ].
 	word = 'image' ifTrue: [ imageVersion := fields second ].
 	word = 'vm' ifTrue: [ vmVersion := fields second ].
-	word = 'suite' ifTrue: [ resources add: (fields allButFirst: 2) ].
+	word = 'suite' ifTrue: [
+			resources add: (fields allButFirst: 2).
+			sights add: TOSight new ].
 	word = 'begin' ifTrue: [
 			runningNumber := fields second asInteger.
 			begun add: runningNumber ].
 	word = 'missing' ifTrue: [ missing add: fields second asInteger ].
 	word = 'broken' ifTrue: [ brokenText := fields second ].
 	word = 'failed' ifTrue: [ places at: fields second asInteger put: (fields allButFirst: 2) ].
+	word = 'seen' ifTrue: [ sights last add: (TOStep fields: fields allButFirst) ].
+	word = 'count' ifTrue: [ sights last countOf: fields second put: fields third asInteger ].
 	(word = 'end' and: [ fields size = 4 ]) ifTrue: [ self readEnd: fields ].
 	(word = 'failure' and: [ fields size = 5 ]) ifTrue: [ self readFailure: fields ]
 ]
@@ -254,6 +260,13 @@ TOLog >> runningTest [
 	"Answer the test that was running when the run stopped, or nil."
 
 	^ runningNumber ifNotNil: [ order tests at: runningNumber ]
+]
+
+{ #category : 'accessing' }
+TOLog >> sights [
+	"Answer, for each suite, what its tests saw of the world around them. A sight is empty when the plan did not ask for it."
+
+	^ sights
 ]
 
 { #category : 'accessing' }

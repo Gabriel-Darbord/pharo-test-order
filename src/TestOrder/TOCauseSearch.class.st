@@ -1,0 +1,612 @@
+"
+I search what makes a test fail only sometimes. I change one thing around the test at a time, and look for a change with which the test always ends in the same way, and in another way than without it.
+
+	search := TOCauseSearch
+		          test: (TOTest named: 'FooTest>>#testBar')
+		          replayer: ((TOReplayer image: 'Pharo.image' asFileReference) workers: 2; yourself).
+	search search.
+	(TOCauseReport on: search) contents
+
+Each run is in a fresh copy of the image. These are my steps:
+- I watch what the test asks for: the clock, files, names of computers and so on. What it does not ask for cannot decide, so I do not change it.
+- I run the test without a change, `repeats` times.
+- For each kind of change, I run the test once with each candidate. See TOChange class>>kinds.
+- When the test ends in another way, I leave out the steps that are not needed, compare with the control of the change, and run it `repeats` times. Only a change that decides each time is a cause.
+- I run the code for a stock image as many times.
+
+A test that always fails is treated the other way round: I look for a change that makes it pass.
+"
+Class {
+	#name : 'TOCauseSearch',
+	#superclass : 'Object',
+	#instVars : [
+		'order',
+		'replayer',
+		'repeats',
+		'expected',
+		'deprecationsAsErrors',
+		'baseline',
+		'sight',
+		'causes',
+		'unstable',
+		'trials',
+		'status',
+		'logBlock',
+		'count',
+		'changeClasses',
+		'lastLog'
+	],
+	#category : 'TestOrder-Causes',
+	#package : 'TestOrder',
+	#tag : 'Causes'
+}
+
+{ #category : 'instance creation' }
+TOCauseSearch class >> order: anOrder replayer: aReplayer [
+	"The last test of the order is the one to explain."
+
+	^ self new setOrder: anOrder replayer: aReplayer
+]
+
+{ #category : 'instance creation' }
+TOCauseSearch class >> run: aRun victim: aString replayer: aReplayer [
+	"All the tests that ran before the victim run before it each time."
+
+	| victim result |
+	victim := aRun testNamed: aString.
+	result := aRun resultOf: victim.
+	^ (self order: (aRun orderUntil: victim) replayer: aReplayer)
+		  deprecationsAsErrors: aRun deprecationsAsErrors;
+		  expected: ((result isNotNil and: [ result isFailure ]) ifTrue: [ result ]);
+		  yourself
+]
+
+{ #category : 'instance creation' }
+TOCauseSearch class >> test: aTest replayer: aReplayer [
+	"The test runs alone, in a suite of its own. See TOTest class>>named:."
+
+	^ self order: (TOOrder suites: { (TOSuite named: aTest className tests: { aTest }) }) replayer: aReplayer
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> baseline [
+	"Answer the verdicts of the test without any change."
+
+	^ baseline
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> causeFrom: aChange ending: aResult [
+
+	| change |
+	change := self reduce: aChange ending: aResult.
+	self log: ('	{1}' format: { change description }).
+	^ TOCause change: change result: aResult
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> causes [
+	"Answer a TOCause for each change that decides, each time."
+
+	^ causes
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> changeClasses [
+
+	^ changeClasses
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> changeClasses: aCollection [
+	"Try only these kinds of changes: see TOChange class>>kinds."
+
+	changeClasses := aCollection
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> confirm: changes sight: aSight [
+	"These changes made the test fail in a quick look at many tests: see TOShake. Without any of them, the test failed without a change, so I try all kinds."
+
+	sight := aSight.
+	sight needsOneImage ifTrue: [ replayer workers: 1 ].
+	self runWithoutChange.
+	baseline hasBroken ifTrue: [ ^ self stopAs: #broken ].
+	(changes isEmpty or: [ changes anySatisfy: [ :each | each source = 'send' ] ]) ifTrue: [ self watchCode ].
+	changes ifEmpty: [ self tryAll ] ifNotEmpty: [
+			| all |
+			all := changes flatCollect: [ :each | each changesToConfirmIn: sight ].
+			changeClasses do: [ :kind | self try: (all select: [ :each | each class = kind ]) ] ].
+	self stopWithCauses
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> count [
+	"Answer how many copies of the image I ran."
+
+	^ count
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> deprecationsAsErrors [
+	"Answer whether the runs treat deprecations as errors."
+
+	^ deprecationsAsErrors
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> deprecationsAsErrors: aBoolean [
+
+	deprecationsAsErrors := aBoolean
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> examine: hits of: aTrial [
+	"A change of another kind that came before explains this end already. The first hits can be by chance, so I try three of them. The code for a stock image does not fail with each of them, because it does not make the same objects as my own runs."
+
+	| found |
+	(self isExplained: hits first value) ifTrue: [ ^ self ].
+	(hits first: (3 min: hits size)) do: [ :hit |
+			(self isSteady: hit) ifTrue: [
+					| cause |
+					cause := self causeFrom: hit key ending: hit value.
+					cause
+						hits: hits size;
+						tried: aTrial changes size.
+					(self isExplainedByControlOf: cause)
+						ifTrue: [ aTrial disturbing add: hit key ]
+						ifFalse: [
+								(self isSure: cause)
+									ifTrue: [
+											cause := self turned: cause of: aTrial.
+											self finish: cause.
+											found ifNil: [ found := cause ].
+											(self snippetDecides: cause) ifTrue: [ ^ self take: cause from: aTrial ] ]
+									ifFalse: [ unstable add: cause ] ] ] ].
+	found ifNotNil: [ self take: found from: aTrial ]
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> expected [
+	"Answer the failure that somebody saw, or nil when any failure is of interest."
+
+	^ expected
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> expected: aResult [
+
+	expected := aResult
+]
+
+{ #category : 'testing' }
+TOCauseSearch >> failsAlways [
+	"Then I look for a change that makes the test pass."
+
+	^ baseline isNeverPass
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> failure [
+	"Answer how the test failed without a change, or nil."
+
+	^ baseline firstReproduction
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> finish: aCause [
+	"Find the code where the change acts, and run the code for a stock image."
+
+	| steps |
+	steps := aCause change chosenStepsIn: sight.
+	steps := steps first: (3 min: steps size).
+	steps ifNotEmpty: [
+			aCause places: ((replayer textsOfSteps: (steps collect: [ :each | each request ])) collect: [ :each | each allButFirst ]) ].
+	aCause snippetTally: (self tallyOfSnippet: aCause)
+]
+
+{ #category : 'running' }
+TOCauseSearch >> firstOf: changes giving: aResult [
+	"Answer the index of the first change with which the test ends like this, or 0. They run at the same time, and I stop as soon as the first one is certain."
+
+	| known answer |
+	known := Array new: changes size.
+	answer := [
+	          | first |
+	          first := known detectIndex: [ :each | each isNil or: [ self is: each like: aResult ] ] ifNone: [ 0 ].
+	          (first = 0 or: [ (known at: first) isNil ])
+		          ifTrue: [ 0 ]
+		          ifFalse: [ first ] ].
+	self
+		run: (changes collect: [ :each | { each } ])
+		do: [ :index :log | known at: index put: (log verdictExpecting: (aResult isFailure ifTrue: [ aResult ])) ]
+		while: [ answer value = 0 ].
+	^ answer value
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> groupsOf: hits [
+	"Answer the hits that end in the same way as one group. The way that somebody saw comes first."
+
+	| groups |
+	groups := OrderedCollection new.
+	hits do: [ :hit |
+			(groups
+				 detect: [ :each | (TOCause change: hit key result: each first value) isSameResultAs: hit value ]
+				 ifNone: [ groups add: OrderedCollection new ]) add: hit ].
+	^ (groups select: [ :each | self isExpected: each first value ]) , (groups reject: [ :each | self isExpected: each first value ])
+]
+
+{ #category : 'initialization' }
+TOCauseSearch >> initialize [
+
+	super initialize.
+	repeats := 10.
+	count := 0.
+	deprecationsAsErrors := false.
+	changeClasses := TOChange kinds.
+	causes := OrderedCollection new.
+	unstable := OrderedCollection new.
+	trials := OrderedCollection new.
+	logBlock := [ :text |  ]
+]
+
+{ #category : 'private' }
+TOCauseSearch >> is: aVerdict like: aResult [
+	"The verdict was made with this result as the expected failure."
+
+	^ aResult isFailure
+		  ifTrue: [ aVerdict isReproduction ]
+		  ifFalse: [ aVerdict isPass ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isExpected: aResult [
+
+	^ expected isNil or: [ aResult isSameFailureAs: expected ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isExplained: aResult [
+	"All the changes that make a test pass that always fails are alike."
+
+	^ self failsAlways
+		  ifTrue: [ causes isNotEmpty ]
+		  ifFalse: [ causes anySatisfy: [ :each | each isSameResultAs: aResult ] ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isExplainedByControlOf: aCause [
+	"One run of the control is enough to refuse a cause. To keep one, the control must not even fail now and then, when the test passes each time without a change."
+
+	| control tally alike |
+	control := aCause change control ifNil: [ ^ false ].
+	(baseline isAlwaysPass and: [ (self firstOf: { control } giving: aCause result) = 1 ]) ifTrue: [
+			self log: '	this is no answer: ' , control description.
+			^ true ].
+	tally := self tallyUnder: { control } expecting: (aCause result isFailure ifTrue: [ aCause result ]).
+	alike := tally verdicts count: [ :each | self is: each like: aCause result ].
+	aCause control: control tally: tally.
+	self log: ('	with its control, the test {1}: {2}' format: {
+				 tally.
+				 control description }).
+	^ alike > (baseline isAlwaysPass
+		   ifTrue: [ 0 ]
+		   ifFalse: [ repeats // 2 ])
+]
+
+{ #category : 'testing' }
+TOCauseSearch >> isFound [
+
+	^ status = #found
+]
+
+{ #category : 'private' }
+TOCauseSearch >> isHit: aVerdict [
+	"The verdict was made without an expected failure."
+
+	^ self failsAlways
+		  ifTrue: [ aVerdict isPass ]
+		  ifFalse: [ aVerdict isReproduction ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isSteady: aHit [
+	"A test that fails now and then without a change fails with a change that has nothing to do with it too. Some more runs tell most of these apart, before the long search for the smallest change."
+
+	^ baseline isAlwaysPass or: [
+			  self failsAlways or: [
+					  (self verdictsUnder: (Array new: 4 withAll: { aHit key }) expecting: (aHit value isFailure ifTrue: [ aHit value ]))
+						  allSatisfy: [ :each | self is: each like: aHit value ] ] ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isSure: aCause [
+
+	aCause tally: (self tallyUnder: { aCause change } expecting: (aCause result isFailure ifTrue: [ aCause result ])).
+	self log: '	with it, the test ' , aCause tally printString.
+	^ aCause tally verdicts allSatisfy: [ :each | self is: each like: aCause result ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> lastLog [
+	"Answer the log of the last run. It knows the versions of the image and of the virtual machine."
+
+	^ lastLog
+]
+
+{ #category : 'private' }
+TOCauseSearch >> log: aString [
+
+	logBlock value: aString
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> logTo: aBlock [
+	"The block gets a text at each step."
+
+	logBlock := aBlock
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> order [
+	"Answer the tests that run. The last one is the victim."
+
+	^ order
+]
+
+{ #category : 'running' }
+TOCauseSearch >> planUnder: changes [
+
+	^ (TOPlan order: order)
+		  deprecationsAsErrors: deprecationsAsErrors;
+		  under: changes;
+		  yourself
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> reduce: aChange ending: aResult [
+	"Leave out the steps that are not needed."
+
+	| keys |
+	keys := aChange keysIn: sight.
+	keys size < 2 ifTrue: [ ^ aChange ].
+	^ aChange withKeys:
+		  ((TOReducer firstOf: [ :candidates | self firstOf: (candidates collect: [ :each | aChange withKeys: each ]) giving: aResult ])
+			   reduce: keys)
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> repeats [
+	"Answer how many times I run what must be sure."
+
+	^ repeats
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> repeats: anInteger [
+
+	anInteger < 1 ifTrue: [ TOError signal: 'A test must run at least once' ].
+	repeats := anInteger
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> run: lists do: aBlock while: aCondition [
+	"Each list has the changes of one run. The block gets the index of a list and the log of its run."
+
+	replayer
+		run: (lists collect: [ :each | self planUnder: each ])
+		do: [ :index :log |
+				count := count + 1.
+				lastLog := log.
+				aBlock value: index value: log ]
+		while: aCondition
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> runWithoutChange [
+	"The failure that a test shows now and then without a change is the one to explain."
+
+	self log: ('Running the test without a change, {1} times' format: { repeats }).
+	baseline := self tallyUnder: #(  ) expecting: expected.
+	self log: '	it ' , baseline printString.
+	(expected isNil and: [ baseline isNeverPass not ]) ifTrue: [ expected := baseline firstReproduction ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> search [
+
+	self watch.
+	status ifNotNil: [ ^ self ].
+	self runWithoutChange.
+	baseline hasBroken ifTrue: [ ^ self stopAs: #broken ].
+	self watchCode.
+	self tryAll.
+	self stopWithCauses
+]
+
+{ #category : 'initialization' }
+TOCauseSearch >> setOrder: anOrder replayer: aReplayer [
+
+	order := anOrder.
+	replayer := aReplayer
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> sight [
+	"Answer what the test asked the world for: see TOSight."
+
+	^ sight
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> sightUnder: watches [
+	"Answer nil when the run did not come to its end."
+
+	| found |
+	self run: { watches } do: [ :index :log | found := log isDone ifTrue: [ log sights last ] ] while: [ true ].
+	^ found
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> snippetDecides: aCause [
+
+	^ aCause snippetTally verdicts allSatisfy: [ :each | self is: each like: aCause result ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> snippetOf: aCause [
+
+	^ (TOCauseSnippet order: order)
+		  change: aCause change;
+		  deprecationsAsErrors: deprecationsAsErrors;
+		  expectsPass: aCause result isUnexpectedPass;
+		  yourself
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> status [
+	"Answer #found, #notFound, or #broken when the test did not come to its end without a change."
+
+	^ status
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> stopAs: aSymbol [
+
+	status := aSymbol
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> stopWithCauses [
+
+	self stopAs: (causes isEmpty
+			 ifTrue: [ #notFound ]
+			 ifFalse: [ #found ])
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> take: aCause from: aTrial [
+
+	unstable removeAllSuchThat: [ :each | each isSameResultAs: aCause result ].
+	aTrial cause: aCause.
+	causes add: aCause
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> tallyOfSnippet: aCause [
+
+	| snippet verdicts |
+	snippet := self snippetOf: aCause.
+	verdicts := Array new: repeats.
+	replayer
+		run: (Array new: repeats withAll: snippet)
+		do: [ :index :log |
+				count := count + 1.
+				verdicts at: index put: (log verdictExpecting: (aCause result isFailure ifTrue: [ aCause result ])) ]
+		while: [ true ].
+	^ TOTally of: order verdicts: verdicts
+]
+
+{ #category : 'running' }
+TOCauseSearch >> tallyUnder: changes expecting: aResult [
+
+	^ TOTally of: order verdicts: (self verdictsUnder: (Array new: repeats withAll: changes) expecting: aResult)
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> trials [
+	"Answer a TOTrial for each kind of change that I tried."
+
+	^ trials
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> try: changes [
+	"Run the test once with each of the changes, which are of one kind. One change for each way in which the test then ends is enough, and one way that decides is enough too."
+
+	| trial |
+	changes ifEmpty: [ ^ self ].
+	trial := TOTrial changes: changes.
+	trials add: trial.
+	self log: ('Trying {1} changes: {2}' format: {
+				 changes size.
+				 changes first title }).
+	(self verdictsUnder: (changes collect: [ :each | { each } ]) expecting: nil) with: changes do: [ :verdict :change |
+			verdict isBroken ifTrue: [ trial broken add: change ].
+			(self isHit: verdict)
+				ifTrue: [ trial hits add: change -> verdict result ]
+				ifFalse: [ verdict isReproduction ifTrue: [ trial failing add: change -> verdict result ] ] ].
+	(self groupsOf: trial hits) do: [ :each |
+		trial cause ifNil: [ self examine: each of: trial ] ifNotNil: [ trial others add: each first value ] ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> tryAll [
+
+	changeClasses do: [ :each | self try: (each candidatesFrom: sight) ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> turned: aCause of: aTrial [
+	"The test always fails here, and passes with this change. On another computer it can pass without a change. So I prefer a change of the same kind with which it fails each time, and keep the other one to show that this kind decides."
+
+	self failsAlways ifFalse: [ ^ aCause ].
+	(aTrial failing select: [ :each | each value isSameFailureAs: self failure ]) asArray in: [ :failing |
+			(failing first: (2 min: failing size)) do: [ :each |
+					| cause |
+					cause := TOCause change: each key result: each value.
+					(self isSure: cause) ifTrue: [
+							^ cause
+								  hits: failing size;
+								  tried: aCause tried;
+								  passing: aCause change tally: aCause tally;
+								  yourself ] ] ].
+	^ aCause
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> unstable [
+	"Answer the causes with which the test does not always end in the same way."
+
+	^ unstable
+]
+
+{ #category : 'running' }
+TOCauseSearch >> verdictsUnder: lists expecting: aResult [
+
+	| verdicts |
+	verdicts := Array new: lists size.
+	self run: lists do: [ :index :log | verdicts at: index put: (log verdictExpecting: aResult) ] while: [ true ].
+	^ verdicts
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> victim [
+
+	^ order victim
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> watch [
+	"Two runs, one after the other, tell what the test asks the world for, and which names are the same each time. A test that uses a fixed port, or a file in a place that all copies share, must then run in one copy at a time."
+
+	| sights |
+	self log: 'Watching what the test asks for'.
+	sights := #( 1 2 ) collect: [ :each | self sightUnder: TOWatch all ].
+	(sights includes: nil) ifTrue: [ ^ self stopAs: #broken ].
+	sight := sights first.
+	sight other: sights second.
+	sight needsOneImage ifTrue: [ replayer workers: 1 ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> watchCode [
+	"Find the methods that run in the test, and then the messages that they send."
+
+	| methods sends |
+	methods := self sightUnder: { (TOWatch on: 'method' names: { self victim builderName }) }.
+	methods ifNil: [ ^ self ].
+	sends := self sightUnder: { (TOWatch on: 'send' names: (methods detailsOf: 'method')) }.
+	sends ifNotNil: [ (sends stepsOf: 'send') do: [ :each | sight add: each ] ]
+]
