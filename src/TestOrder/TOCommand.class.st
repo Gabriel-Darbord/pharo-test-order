@@ -23,15 +23,25 @@ TOCommand class >> commandSpecification [
 	^ (ClapCommandSpec id: #testorder)
 		  commandClass: self;
 		  addHelp;
-		  description: 'Find which earlier tests make an SUnit test fail';
+		  description: 'Find what makes an SUnit test fail: earlier tests, or something around it';
 		  addSubcommand: TORecordCommand specification;
 		  addSubcommand: TOImportCommand specification;
 		  addSubcommand: TOFindCommand specification;
+		  addSubcommand: TOCauseCommand specification;
+		  addSubcommand: TOShakeCommand specification;
 		  yourself
 ]
 
 { #category : 'specifications' }
 TOCommand class >> specificationNamed: aSymbol [
+
+	^ (self specificationWithoutRunNamed: aSymbol)
+		  addFlagWithPositional: #run description: 'The file that holds the run';
+		  yourself
+]
+
+{ #category : 'specifications' }
+TOCommand class >> specificationWithoutRunNamed: aSymbol [
 	"Every subcommand starts images."
 
 	^ (ClapCommandSpec id: aSymbol)
@@ -42,8 +52,15 @@ TOCommand class >> specificationNamed: aSymbol [
 		  addFlagWithPositional: #limit description: 'The time in seconds that one run may take, 600 by default';
 		  addFlagWithPositional: #folder
 		  description: 'The folder where the copies are made, by default one in the folder for temporary files';
-		  addFlagWithPositional: #run description: 'The file that holds the run';
 		  yourself
+]
+
+{ #category : 'execution' }
+TOCommand >> check: anOutputFile differsFrom: anotherOutputFile [
+	"Each of them is nil when its option is not given."
+
+	(anOutputFile isNotNil and: [ anotherOutputFile isNotNil and: [ anOutputFile file = anotherOutputFile file ] ]) ifTrue: [
+		TOError signal: 'The report and the snippet need two files' ]
 ]
 
 { #category : 'execution' }
@@ -168,6 +185,20 @@ TOCommand >> runOutput [
 
 	self fileAt: #run.
 	^ self outputAt: #run for: TORun
+]
+
+{ #category : 'execution' }
+TOCommand >> write: aString to: anOutputFile [
+
+	anOutputFile write: [ :stream | stream << aString ].
+	self print: 'Wrote ' , anOutputFile file fullName
+]
+
+{ #category : 'execution' }
+TOCommand >> writeReport: aReport to: anOutputFile [
+	"Without a file, the report goes to the console."
+
+	anOutputFile ifNil: [ self print: aReport contents ] ifNotNil: [ self write: aReport contents to: anOutputFile ]
 ]
 
 { #category : 'execution' }
