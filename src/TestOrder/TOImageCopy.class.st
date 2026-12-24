@@ -149,6 +149,7 @@ TOImageCopy >> start: aScript files: associations limit: seconds [
 	#( 'home' 'tmp' ) do: [ :each | (folder / each) ensureCreateDirectory ].
 	associations do: [ :each | folder / each key writeStreamDo: each value ].
 	folder / 'script.st' writeStreamDo: [ :stream |
+			self writeOpeningOn: stream.
 			stream << (aScript copyReplaceAll: '!' with: '!!').
 			stream
 				<< 'Smalltalk snapshot: false andQuit: true.';
@@ -180,6 +181,13 @@ TOImageCopy >> stop [
 TOImageCopy >> waitUntilFinished [
 
 	[ self isFinished ] whileFalse: [ self pause ]
+]
+
+{ #category : 'private' }
+TOImageCopy >> writeOpeningOn: aStream [
+	"Write what the copy does before its script. On most systems this is nothing."
+
+	
 ]
 
 { #category : 'private' }

@@ -82,25 +82,39 @@ TOChangeScript >> atStepsOf: aRecord do: anAction during: aBlock [
 
 { #category : 'changes' }
 TOChangeScript >> awaitNextSecond: aRecord during: aBlock [
-	"Really wait, until the clock has just passed to the next second. So nothing is there that could not be there without me. The suite starts shortly before the end of a second, so that the wait at the step is short. With the value `control` the test waits too, but in the middle of a second."
+	"Really wait, until the clock has just passed to the next second. So nothing is there that could not be there without me. With the value `control` the test waits too, but in the middle of a second."
 
-	| isControl start |
-	isControl := (aRecord at: #value) = 'control'.
-	start := isControl
-		         ifTrue: [ 200 ]
-		         ifFalse: [ 850 ].
-	[ Time microsecondClockValue \\ 1000000 // 1000 between: start and: start + 40 ] whileFalse: [ (Delay forMilliseconds: 10) wait ].
+	self awaitStartOfSuiteIn: aRecord.
 	self
 		atStepsOf: aRecord
 		do: [ :call |
-				| second |
-				second := Time microsecondClockValue // 1000000.
-				(Delay forMilliseconds: (isControl
-						  ifTrue: [ 150 ]
-						  ifFalse: [ 1000 - (Time microsecondClockValue \\ 1000000 // 1000) - 30 max: 0 ])) wait.
-				[ isControl or: [ Time microsecondClockValue // 1000000 > second ] ] whileFalse.
+				self awaitSecondIn: aRecord.
 				self proceed: call ]
 		during: aBlock
+]
+
+{ #category : 'changes' }
+TOChangeScript >> awaitSecondIn: aRecord [
+	"Wait with delays: a loop that looks at the clock again and again makes so many objects that the garbage collector runs, which can be a cause of its own."
+
+	| isControl second |
+	isControl := (aRecord at: #value) = 'control'.
+	second := Time microsecondClockValue // 1000000.
+	(Delay forMilliseconds: (isControl
+			  ifTrue: [ 150 ]
+			  ifFalse: [ 1000 - (Time microsecondClockValue \\ 1000000 // 1000) ])) wait.
+	[ isControl or: [ Time microsecondClockValue // 1000000 > second ] ] whileFalse: [ (Delay forMilliseconds: 1) wait ]
+]
+
+{ #category : 'changes' }
+TOChangeScript >> awaitStartOfSuiteIn: aRecord [
+	"The suite starts shortly before the end of a second, so that the wait at the step is short."
+
+	| start |
+	start := (aRecord at: #value) = 'control'
+		         ifTrue: [ 200 ]
+		         ifFalse: [ 850 ].
+	[ Time microsecondClockValue \\ 1000000 // 1000 between: start and: start + 40 ] whileFalse: [ (Delay forMilliseconds: 10) wait ]
 ]
 
 { #category : 'changing' }
@@ -113,6 +127,7 @@ TOChangeScript >> change: aRecord during: aBlock [
 		at: 'watch' put: [ self watch: aRecord during: aBlock ];
 		at: 'collector' put: [ self collect: aRecord during: aBlock ];
 		at: 'second' put: [ self awaitNextSecond: aRecord during: aBlock ];
+		at: 'files' put: [ self lag: aRecord during: aBlock ];
 		at: 'pause' put: [ self pause: aRecord during: aBlock ];
 		at: 'date' put: [ self shift: aRecord during: aBlock ];
 		at: 'midnight' put: [ self cross: aRecord during: aBlock ];
@@ -245,6 +260,17 @@ TOChangeScript >> isBelowTheTest: aContext in: aRecord [
 				  (aContext receiver isKindOf: TestCase) and: [ #( #performTest #runCase #runCaseManaged ) includes: aContext selector ] ] ]
 ]
 
+{ #category : 'changes' }
+TOChangeScript >> isCall: call onOneOf: paths [
+	"An entry of a folder is asked for with the folder and the name."
+
+	| path |
+	path := self pathIn: (call second at: (call third selector = #lookupDirectory:filename:
+				          ifTrue: [ 2 ]
+				          ifFalse: [ 1 ])).
+	^ path isNotEmpty and: [ paths anySatisfy: [ :each | each endsWith: path ] ]
+]
+
 { #category : 'steps' }
 TOChangeScript >> isChosen: call in: aRecord [
 	"The fourth part of a call is where it comes from. To find out who calls takes time, and a loop can wait for the clock, so I do not look any more after many steps."
@@ -277,6 +303,38 @@ TOChangeScript >> isStep: aNumber in: aString [
 	"The steps are `all`, or numbers such as `3 7`."
 
 	^ aString = 'all' or: [ aString substrings includes: aNumber asString ]
+]
+
+{ #category : 'changes' }
+TOChangeScript >> lag: aRecord during: aBlock [
+	"The clock has just passed to the next second at the chosen step. A file that is opened for writing in the next milliseconds, as many as the value says, still has the second before: the system takes the time of its last tick for it. The times of files count seconds from the start of a minute."
+
+	| first late isControl second start |
+	first := (aRecord at: #steps) asInteger.
+	aRecord at: #steps put: 'all'.
+	isControl := (aRecord at: #value) = 'control'.
+	late := Set new.
+	self awaitStartOfSuiteIn: aRecord.
+	self
+		atStepsOf: aRecord
+		do: [ :call |
+				| isLate |
+				(aRecord at: #count) = first ifTrue: [
+						self awaitSecondIn: aRecord.
+						start := Time microsecondClockValue.
+						second := DateAndTime now asSeconds ].
+				(start isNil or: [ isControl or: [ call first ~~ File ] ])
+					ifTrue: [ self proceed: call ]
+					ifFalse: [
+							isLate := Time microsecondClockValue - start < ((aRecord at: #value) asInteger * 1000).
+							(call third selector = #open:writable: and: [ call second second ]) ifTrue: [
+									isLate
+										ifTrue: [ late add: (self pathIn: call second first) ]
+										ifFalse: [ late remove: (self pathIn: call second first) ifAbsent: [ nil ] ] ].
+							(self isCall: call onOneOf: late)
+								ifTrue: [ self timesIn: (self proceed: call) before: second for: call ]
+								ifFalse: [ self proceed: call ] ] ]
+		during: aBlock
 ]
 
 { #category : 'running' }
@@ -680,6 +738,31 @@ TOChangeScript >> textOfSend: aKey [
 	^ ': ' join: {
 			  method printString.
 			  (self textOfNode: ((self sendsIn: method) at: (parts last: 2) first asInteger)) }
+]
+
+{ #category : 'changes' }
+TOChangeScript >> timesIn: anObject before: second for: call [
+	"Take one second from the times that are the given second. See moved:by:for: for where they are. An entry of a folder comes in an array of its own."
+
+	| entry places isTime |
+	isTime := [ :each | each isInteger and: [ each \\ 60 = (second \\ 60) ] ].
+	call third selector = #primFileAttribute:number: ifTrue: [
+			places := (call second second between: 9 and: 12)
+				          ifTrue: [ #( 1 ) ]
+				          ifFalse: [ #(  ) ].
+			entry := { anObject } ].
+	call third selector = #primFileAttributes:mask: ifTrue: [ places := #( 9 10 11 12 ) ].
+	call third selector = #lookupDirectory:filename: ifTrue: [ places := #( 2 3 ) ].
+	entry ifNil: [
+			entry := (anObject isArray and: [ anObject isNotEmpty and: [ anObject first isArray ] ])
+				         ifTrue: [ anObject first ]
+				         ifFalse: [ anObject ] ].
+	(places isNil or: [ entry isArray not ]) ifFalse: [
+			places do: [ :each |
+				(entry size >= each and: [ isTime value: (entry at: each) ]) ifTrue: [ entry at: each put: (entry at: each) - 1 ] ] ].
+	^ call third selector = #primFileAttribute:number:
+		  ifTrue: [ entry first ]
+		  ifFalse: [ anObject ]
 ]
 
 { #category : 'changing' }

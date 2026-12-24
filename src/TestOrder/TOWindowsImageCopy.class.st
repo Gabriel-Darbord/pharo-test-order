@@ -106,6 +106,16 @@ TOWindowsImageCopy >> stop [
 ]
 
 { #category : 'private' }
+TOWindowsImageCopy >> writeOpeningOn: aStream [
+	"An image that was saved with a running server starts it again. Windows lets two programs listen to one port, so the copy would take calls that are meant for the image it comes from. The other systems refuse the port to the copy."
+
+	aStream
+		<<
+			'Smalltalk globals at: #ZnServer ifPresent: [ :each | each managedServers copy do: [ :server | server stop ]. each managedServers removeAll ]!';
+		lf
+]
+
+{ #category : 'private' }
 TOWindowsImageCopy >> writeShellScriptOn: aStream limit: seconds [
 
 	(self associationsForLimit: seconds) do: [ :each |

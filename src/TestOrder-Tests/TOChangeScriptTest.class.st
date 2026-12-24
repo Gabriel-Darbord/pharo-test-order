@@ -104,3 +104,25 @@ TOChangeScriptTest >> testStepsOfAChange [
 	self assert: (script isStep: 3 in: '1 3').
 	self deny: (script isStep: 3 in: '13')
 ]
+
+{ #category : 'tests' }
+TOChangeScriptTest >> testTimesOfALateFile [
+	"Only a time that is the given second is one second earlier. The systems count from different years, so the place in the minute tells."
+
+	| script call |
+	script := TOChangeScript new.
+	call := [ :selector :arguments |
+		        {
+			        File.
+			        arguments.
+			        (File class >> selector) } ].
+	self assert: (script timesIn: 100 before: 40 for: (call value: #primFileAttribute:number: value: #( 'a.txt' 10 ))) equals: 99.
+	self assert: (script timesIn: 100 before: 41 for: (call value: #primFileAttribute:number: value: #( 'a.txt' 10 ))) equals: 100.
+	self assert: (script timesIn: 100 before: 40 for: (call value: #primFileAttribute:number: value: #( 'a.txt' 8 ))) equals: 100.
+	self
+		assert: (script
+				 timesIn: #( 'a.txt' 100 160 false 3 ) copy
+				 before: 40
+				 for: (call value: #lookupDirectory:filename: value: #( '/tmp' 'a.txt' )))
+		equals: #( 'a.txt' 99 159 false 3 )
+]

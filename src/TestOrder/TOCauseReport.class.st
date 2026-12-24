@@ -96,6 +96,18 @@ TOCauseReport >> shortenedPlace: texts [
 ]
 
 { #category : 'writing' }
+TOCauseReport >> textOfBroken: changes [
+	"The search divides such a change until it knows the step: see TOCauseSearch>>tryPartsOf:in:. The step of the garbage collector has the name of the method and the number of the send in it."
+
+	| steps |
+	steps := changes last steps.
+	^ String streamContents: [ :text |
+			  text << '. With ' << changes size asString << ', the run did not come to its end'.
+			  (changes size = 1 or: [ steps = 'all' or: [ steps includes: $; ] ]) ifFalse: [
+				  text << ', the last time with a change at the step ' << (self code: steps) ] ]
+]
+
+{ #category : 'writing' }
 TOCauseReport >> textOfTrial: aTrial [
 
 	^ String streamContents: [ :text |
@@ -108,7 +120,7 @@ TOCauseReport >> textOfTrial: aTrial [
 			  aTrial disturbing ifNotEmpty: [ :disturbing |
 					  text << '. This is no answer, because the same happens with this, which has nothing to do with ' << aTrial changeTitle
 					  << ': ' << (disturbing first control description copyWithoutAll: '.') ].
-			  aTrial broken ifNotEmpty: [ :broken | text << '. With ' << broken size asString << ', the run did not come to its end' ].
+			  aTrial broken ifNotEmpty: [ :broken | text << (self textOfBroken: broken) ].
 			  aTrial others ifNotEmpty: [ :others |
 					  text << '. Some of them led to another failure: '.
 					  others do: [ :each | text << (self textOf: each) ] separatedBy: [ text << '; ' ] ] ]

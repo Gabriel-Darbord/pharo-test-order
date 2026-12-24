@@ -93,6 +93,17 @@ TOImageCopyTest >> testRunsInItsFolder [
 ]
 
 { #category : 'tests' }
+TOImageCopyTest >> testServersAreStoppedOnWindows [
+	"The planted image has no server. So this checks the order of things only: the servers stop before the script runs."
+
+	copy
+		start: '| count | count := ZnServer managedServers size. Stdio stdout << count printString. ' limit: 60;
+		waitUntilFinished.
+	self assert: copy output equals: '0'.
+	self assert: ((copy contentsOf: 'script.st') includesSubstring: 'server stop') equals: TOWindows isActive
+]
+
+{ #category : 'tests' }
 TOImageCopyTest >> testStop [
 
 	copy

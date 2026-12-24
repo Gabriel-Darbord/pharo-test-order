@@ -81,8 +81,10 @@ TOPlantedImage >> replayer [
 
 { #category : 'running' }
 TOPlantedImage >> setUp [
+	"The copies of the image get the variable: see TOPlantedVariableTest."
 
 	super setUp.
+	OSEnvironment current at: 'PLANTED_FOLDERS' put: 'first:second'.
 	folder := FileLocator temp asFileReference / ('testorder-planted-' , (UUID new asString first: 8)).
 	folder ensureCreateDirectory.
 	self copyImage.
@@ -127,6 +129,7 @@ TOPlantedImage >> suite: aName of: testNames [
 { #category : 'running' }
 TOPlantedImage >> tearDown [
 
+	OSEnvironment current removeKey: 'PLANTED_FOLDERS'.
 	folder ifNotNil: [ folder ensureDeleteAll ].
 	super tearDown
 ]

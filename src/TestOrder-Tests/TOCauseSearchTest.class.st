@@ -25,6 +25,14 @@ TOCauseSearchTest >> collectorSteps [
 ]
 
 { #category : 'private' }
+TOCauseSearchTest >> collects: aKey in: changes [
+
+	^ changes anySatisfy: [ :each |
+			  each kind = 'collector' and: [
+				  each value ~= 'control' and: [ each steps = 'all' or: [ (each steps splitOn: $;) includes: aKey ] ] ] ]
+]
+
+{ #category : 'private' }
 TOCauseSearchTest >> has: aKind in: changes [
 	"The control of a change is of the same kind, and must not count."
 
@@ -103,6 +111,37 @@ TOCauseSearchTest >> testCollectorAtTwoPlaces [
 	change := search causes first change.
 	self assert: change steps equals: 'A>>#testVictim 1 1;A>>#testVictim 3 1'.
 	self assert: change names equals: #( 'A>>#testVictim' )
+]
+
+{ #category : 'tests' }
+TOCauseSearchTest >> testCollectorThatOnlyStopsTheImage [
+	"The report names the step."
+
+	| search |
+	search := self searchSteps: self collectorSteps rule: [ :changes |
+			          (self collects: 'A>>#testVictim 2 1' in: changes)
+				          ifTrue: [ #broke ]
+				          ifFalse: [ #passed ] ].
+	self assert: search status equals: #notFound.
+	self assert: search trials first broken last steps equals: 'A>>#testVictim 2 1'.
+	self assert:
+		((TOCauseReport on: search) contents includesSubstring: 'the last time with a change at the step `A>>#testVictim 2 1`')
+]
+
+{ #category : 'tests' }
+TOCauseSearchTest >> testCollectorThatStopsTheImage [
+	"The collector stops the image at the first step, and makes the test fail at the third one."
+
+	| search |
+	search := self searchSteps: self collectorSteps rule: [ :changes |
+			          (self collects: 'A>>#testVictim 1 1' in: changes)
+				          ifTrue: [ #broke ]
+				          ifFalse: [
+						          (self collects: 'A>>#testVictim 3 1' in: changes)
+							          ifTrue: [ #failed ]
+							          ifFalse: [ #passed ] ] ].
+	self assert: search isFound.
+	self assert: search causes first change steps equals: 'A>>#testVictim 3 1'
 ]
 
 { #category : 'tests' }

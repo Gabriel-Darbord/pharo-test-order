@@ -99,6 +99,23 @@ TOChangeTest >> testEachKindSaysWhatAReportNeeds [
 ]
 
 { #category : 'tests' }
+TOChangeTest >> testFileClockNeedsAFileAfterTheLook [
+	"The clock of the files matters only when the test looks at the clock and then writes a file."
+
+	| look write |
+	look := #( 'time' '2' 'microsecondClockValue' 'A>>#one 1 1' ).
+	write := [ :number | self file: number doing: 'absent write ~/a.txt' ].
+	self
+		assert: ((TOFileClockChange candidatesFrom: (self sightOf: {
+						   look.
+						   (write value: 3) })) collect: [ :each | each steps ])
+		equals: #( '2' ).
+	self assertEmpty: (TOFileClockChange candidatesFrom: (self sightOf: {
+					  (write value: 1).
+					  look }))
+]
+
+{ #category : 'tests' }
 TOChangeTest >> testFixedNameInTheTemporaryFolder [
 	"Another program can write the file before the test does, and delete it before each later step."
 

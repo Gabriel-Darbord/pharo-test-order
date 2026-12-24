@@ -17,7 +17,7 @@ TOPlantedCausesTest class >> resources [
 	^ { TOPlantedImage }
 ]
 
-{ #category : 'tests' }
+{ #category : 'private' }
 TOPlantedCausesTest >> assert: aClass dependsOn: aChangeClass [
 
 	| shake |
@@ -25,15 +25,35 @@ TOPlantedCausesTest >> assert: aClass dependsOn: aChangeClass [
 	self assertEmpty: shake failing.
 	self assertEmpty: shake broken.
 	self assertEmpty: shake skipped.
-	self assertEmpty: (shake chance collect: [ :each | each victim name ]).
+	self assertEmpty: (shake chance collect: [ :each | self textOfSearch: each ]).
 	self
 		assert: (shake findings collect: [ :each | each victim selector asString ] as: Array) sorted
 		equals: #( 'testDeep' 'testNear' ).
 	shake findings do: [ :search |
-			| cause |
-			cause := search causes first.
-			self assert: cause change class identicalTo: aChangeClass.
-			self assert: (search snippetDecides: cause) ]
+			search causes do: [ :cause |
+					self assert: cause change class identicalTo: aChangeClass.
+					self assert: (search snippetDecides: cause) ] ]
+]
+
+{ #category : 'private' }
+TOPlantedCausesTest >> assertSearchOf: aClass finds: aKind [
+	"Some tests fail without a change too, always or now and then, so TOShake leaves them out or has no certain end. The whole search has."
+
+	| searches |
+	searches := #( testNear testDeep testNearTwin testDeepTwin ) collect: [ :each |
+			            | search |
+			            search := TOCauseSearch
+				                      test: (TOTest className: aClass name selector: each)
+				                      replayer: TOPlantedImage current replayer.
+			            search
+				            repeats: 5;
+				            search.
+			            search ].
+	self assert: (searches collect: [ :each | each causes collect: [ :cause | cause change kind ] as: Array ]) equals: {
+			{ aKind }.
+			{ aKind }.
+			#(  ).
+			#(  ) }
 ]
 
 { #category : 'tests' }
@@ -79,15 +99,23 @@ TOPlantedCausesTest >> testFile [
 ]
 
 { #category : 'tests' }
-TOPlantedCausesTest >> testFolder [
+TOPlantedCausesTest >> testFileClock [
 
-	self assert: TOPlantedFolderTest dependsOn: TOFolderOrderChange
+	self assert: TOPlantedFileClockTest dependsOn: TOFileClockChange
+]
+
+{ #category : 'tests' }
+TOPlantedCausesTest >> testFolder [
+	"Windows and macOS sort the names, and these pass. Linux does not, and there they can fail each time without a change."
+
+	self assertSearchOf: TOPlantedFolderTest finds: 'folder'
 ]
 
 { #category : 'tests' }
 TOPlantedCausesTest >> testHash [
+	"These fail every other time without a change."
 
-	self assert: TOPlantedHashTest dependsOn: TOHashChange
+	self assertSearchOf: TOPlantedHashTest finds: 'hash'
 ]
 
 { #category : 'tests' }
@@ -136,4 +164,15 @@ TOPlantedCausesTest >> testVariable [
 TOPlantedCausesTest >> testZone [
 
 	self assert: TOPlantedZoneTest dependsOn: TOTimeZoneChange
+]
+
+{ #category : 'private' }
+TOPlantedCausesTest >> textOfSearch: aSearch [
+	"Say what a test did under the changes, when it should not have failed."
+
+	^ String streamContents: [ :text |
+			  text << aSearch victim name.
+			  aSearch trials do: [ :trial |
+					  trial hits , (trial broken collect: [ :each | each -> 'broken' ]) do: [ :each |
+						  text << '; ' << each key printString << ': ' << each value printString ] ] ]
 ]

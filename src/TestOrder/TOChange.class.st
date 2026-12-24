@@ -43,6 +43,7 @@ TOChange class >> kinds [
 	^ {
 		  TOCollectorChange.
 		  TONextSecondChange.
+		  TOFileClockChange.
 		  TOSharedFileChange.
 		  TOPortChange.
 		  TONetworkChange.

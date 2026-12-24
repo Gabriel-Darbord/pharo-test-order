@@ -102,7 +102,7 @@ TOShakeReport >> writeFailing [
 
 	shake failing ifEmpty: [ ^ self ].
 	self section: 'Tests that fail without a change'.
-	self line: 'These failed two times when nothing was changed, so they were left out:'.
+	self line: 'These failed each time when nothing was changed, so they were left out:'.
 	stream lf.
 	shake failing do: [ :each |
 			self item: ('{1}: {2}' format: {

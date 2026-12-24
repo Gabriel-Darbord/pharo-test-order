@@ -92,9 +92,9 @@ TOPlantedLibrary >> foldersIn: aString [
 ]
 
 { #category : 'files' }
-TOPlantedLibrary >> foldersOfPath [
+TOPlantedLibrary >> foldersToSearch [
 
-	^ self foldersIn: (OSEnvironment current at: 'PATH' ifAbsent: [ '' ])
+	^ self foldersIn: (OSEnvironment current at: 'PLANTED_FOLDERS' ifAbsent: [ '' ])
 ]
 
 { #category : 'network' }
@@ -197,6 +197,17 @@ TOPlantedLibrary >> remember: aString [
 	note := ReadStream on: aString.
 	self addNote: note.
 	^ note
+]
+
+{ #category : 'files' }
+TOPlantedLibrary >> secondsToNewFileIn: aFolder [
+	"Write a file, and answer how much later than the clock its time is."
+
+	| start name |
+	name := UUID new asString.
+	start := DateAndTime now asSeconds.
+	self write: name in: aFolder.
+	^ [ (aFolder / name) modificationTime asSeconds - start ] ensure: [ (aFolder / name) ensureDelete ]
 ]
 
 { #category : 'clock' }

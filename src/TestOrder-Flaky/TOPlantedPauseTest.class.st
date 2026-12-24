@@ -30,8 +30,9 @@ TOPlantedPauseTest >> testNear [
 	| isDone |
 	isDone := false.
 	[
-	(Delay forMilliseconds: 20) wait.
-	isDone := true ] forkAt: Processor userSchedulingPriority + 1.
+		(Delay forMilliseconds: 20) wait.
+		(Delay forMilliseconds: 20) wait.
+		isDone := true ] forkAt: Processor userSchedulingPriority + 1.
 	(Delay forMilliseconds: 150) wait.
 	self assert: isDone
 ]
@@ -43,9 +44,10 @@ TOPlantedPauseTest >> testNearTwin [
 	isDone := false.
 	semaphore := Semaphore new.
 	[
-	(Delay forMilliseconds: 20) wait.
-	isDone := true.
-	semaphore signal ] forkAt: Processor userSchedulingPriority + 1.
+		(Delay forMilliseconds: 20) wait.
+		(Delay forMilliseconds: 20) wait.
+		isDone := true.
+		semaphore signal ] forkAt: Processor userSchedulingPriority + 1.
 	semaphore wait.
 	self assert: isDone
 ]

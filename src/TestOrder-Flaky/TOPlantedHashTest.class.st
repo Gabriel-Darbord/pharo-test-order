@@ -15,27 +15,27 @@ Class {
 { #category : 'tests' }
 TOPlantedHashTest >> testDeep [
 
-	self deny: (TOPlantedLibrary new namesOfGroups: #( 'one' 'two' 'three' )) first equals: 'two'
+	self assert: (TOPlantedLibrary new namesOfGroups: #( 'one' 'two' )) first equals: 'one'
 ]
 
 { #category : 'tests' }
 TOPlantedHashTest >> testDeepTwin [
 
-	self assert: (TOPlantedLibrary new namesOfGroups: #( 'one' 'two' 'three' )) sorted equals: #( 'one' 'three' 'two' )
+	self assert: (TOPlantedLibrary new namesOfGroups: #( 'one' 'two' )) sorted equals: #( 'one' 'two' )
 ]
 
 { #category : 'tests' }
 TOPlantedHashTest >> testNear [
 
 	| objects |
-	objects := (1 to: 3) collect: [ :each | Object new ].
-	self deny: objects asSet asArray first identicalTo: objects first
+	objects := (1 to: 2) collect: [ :each | Object new ].
+	self assert: objects asSet asArray first identicalTo: objects first
 ]
 
 { #category : 'tests' }
 TOPlantedHashTest >> testNearTwin [
 
 	| objects |
-	objects := (1 to: 3) collect: [ :each | Object new ].
+	objects := (1 to: 2) collect: [ :each | Object new ].
 	self assertCollection: objects asSet asArray hasSameElements: objects
 ]

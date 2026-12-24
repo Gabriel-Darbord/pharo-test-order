@@ -28,6 +28,12 @@ TOTrial class >> changes: aCollection [
 	^ self new setChanges: aCollection
 ]
 
+{ #category : 'adding' }
+TOTrial >> addChanges: aCollection [
+
+	changes := changes , aCollection asArray
+]
+
 { #category : 'accessing' }
 TOTrial >> broken [
 	"Answer the changes with which the run did not come to its end."

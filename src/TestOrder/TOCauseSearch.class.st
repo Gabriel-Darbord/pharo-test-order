@@ -106,17 +106,22 @@ TOCauseSearch >> changeClasses: aCollection [
 
 { #category : 'searching' }
 TOCauseSearch >> confirm: changes sight: aSight [
-	"These changes made the test fail in a quick look at many tests: see TOShake. Without any of them, the test failed without a change, so I try all kinds."
+	"These changes made the test fail in a quick look at many tests: see TOShake. When none of them decides, the test failed by chance while something else changed too, such as the order of a set. So I try all kinds then, and also when the test failed without a change."
 
 	sight := aSight.
 	sight needsOneImage ifTrue: [ replayer workers: 1 ].
 	self runWithoutChange.
 	baseline hasBroken ifTrue: [ ^ self stopAs: #broken ].
-	(changes isEmpty or: [ changes anySatisfy: [ :each | each source = 'send' ] ]) ifTrue: [ self watchCode ].
-	changes ifEmpty: [ self tryAll ] ifNotEmpty: [
+	(changes anySatisfy: [ :each | each source = 'send' ]) ifTrue: [ self watchCode ].
+	changes ifNotEmpty: [
 			| all |
 			all := changes flatCollect: [ :each | each changesToConfirmIn: sight ].
 			changeClasses do: [ :kind | self try: (all select: [ :each | each class = kind ]) ] ].
+	causes ifEmpty: [
+			trials removeAll.
+			unstable removeAll.
+			self watchCode.
+			self tryAll ].
 	self stopWithCauses
 ]
 
@@ -235,6 +240,19 @@ TOCauseSearch >> groupsOf: hits [
 				 detect: [ :each | (TOCause change: hit key result: each first value) isSameResultAs: hit value ]
 				 ifNone: [ groups add: OrderedCollection new ]) add: hit ].
 	^ (groups select: [ :each | self isExpected: each first value ]) , (groups reject: [ :each | self isExpected: each first value ])
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> halvesOf: aChange [
+	"Answer nothing for a change that acts at one step."
+
+	| keys middle |
+	keys := aChange keysIn: sight.
+	keys size < 2 ifTrue: [ ^ #(  ) ].
+	middle := keys size // 2.
+	^ {
+		  (aChange withKeys: (keys first: middle)).
+		  (aChange withKeys: (keys allButFirst: middle)) }
 ]
 
 { #category : 'initialization' }
@@ -532,19 +550,41 @@ TOCauseSearch >> try: changes [
 	self log: ('Trying {1} changes: {2}' format: {
 				 changes size.
 				 changes first title }).
-	(self verdictsUnder: (changes collect: [ :each | { each } ]) expecting: nil) with: changes do: [ :verdict :change |
-			verdict isBroken ifTrue: [ trial broken add: change ].
-			(self isHit: verdict)
-				ifTrue: [ trial hits add: change -> verdict result ]
-				ifFalse: [ verdict isReproduction ifTrue: [ trial failing add: change -> verdict result ] ] ].
+	self try: changes in: trial.
+	self tryPartsOf: trial broken in: trial.
 	(self groupsOf: trial hits) do: [ :each |
 		trial cause ifNil: [ self examine: each of: trial ] ifNotNil: [ trial others add: each first value ] ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> try: changes in: aTrial [
+
+	(self verdictsUnder: (changes collect: [ :each | { each } ]) expecting: nil) with: changes do: [ :verdict :change |
+			verdict isBroken ifTrue: [ aTrial broken add: change ].
+			(self isHit: verdict)
+				ifTrue: [ aTrial hits add: change -> verdict result ]
+				ifFalse: [ verdict isReproduction ifTrue: [ aTrial failing add: change -> verdict result ] ] ]
 ]
 
 { #category : 'searching' }
 TOCauseSearch >> tryAll [
 
 	changeClasses do: [ :each | self try: (each candidatesFrom: sight) ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> tryPartsOf: changes in: aTrial [
+	"A change that acts at many steps can stop the image at one of them, and the test then does not end. So I try each half of its steps, and halves of the halves, until the test ends in another way or one step is left."
+
+	| parts size |
+	aTrial hits ifNotEmpty: [ ^ self ].
+	parts := changes flatCollect: [ :each | self halvesOf: each ] as: Array.
+	parts ifEmpty: [ ^ self ].
+	self log: ('	the run did not come to its end, so trying {1} parts' format: { parts size }).
+	aTrial addChanges: parts.
+	size := aTrial broken size.
+	self try: parts in: aTrial.
+	self tryPartsOf: (aTrial broken allButFirst: size) in: aTrial
 ]
 
 { #category : 'searching' }
@@ -605,6 +645,7 @@ TOCauseSearch >> watchCode [
 	"Find the methods that run in the test, and then the messages that they send."
 
 	| methods sends |
+	(sight stepsOf: 'send') ifNotEmpty: [ ^ self ].
 	methods := self sightUnder: { (TOWatch on: 'method' names: { self victim builderName }) }.
 	methods ifNil: [ ^ self ].
 	sends := self sightUnder: { (TOWatch on: 'send' names: (methods detailsOf: 'method')) }.

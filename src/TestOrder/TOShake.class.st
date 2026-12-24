@@ -185,6 +185,19 @@ TOShake >> note: aJob [
 	aJob failedTests do: [ :each | (hits at: each ifAbsentPut: [ OrderedCollection new ]) add: aJob changes first ]
 ]
 
+{ #category : 'running' }
+TOShake >> noteEachTestOf: jobs [
+	"The garbage collector can stop the image in one test of a job. The others did not run then, so each test of this job runs alone. A search can still find the step where it stops: see TOCauseSearch>>tryPartsOf:in:."
+
+	| together single |
+	together := jobs select: [ :each | each isBroken and: [ each tests size > 1 ] ].
+	single := together flatCollect: [ :job | job tests collect: [ :each | TOJob tests: { each } changes: job changes ] ].
+	self run: single.
+	(jobs copyWithoutAll: together) , single do: [ :job |
+			self note: job.
+			job isBroken ifTrue: [ (hits at: job tests first ifAbsentPut: [ OrderedCollection new ]) add: job changes first ] ]
+]
+
 { #category : 'accessing' }
 TOShake >> order [
 	"Answer the tests that I looked at."
@@ -324,7 +337,7 @@ TOShake >> shakeWithCollector [
 		        thenCollect: [ :each |
 		        TOJob tests: each tests changes: { (TOCollectorChange everywhereIn: (each sight detailsOf: 'method')) } ].
 	self run: jobs.
-	jobs do: [ :each | self note: each ]
+	self noteEachTestOf: jobs
 ]
 
 { #category : 'accessing' }
@@ -336,16 +349,18 @@ TOShake >> skipped [
 
 { #category : 'shaking' }
 TOShake >> watch [
-	"A test that fails is tried once more. When it passes then, it depends on something already."
+	"A test that fails is tried three times more. When it passes then, it depends on something already."
 
-	| failed |
+	| failed again |
 	self log: ('Watching what {1} tests ask for' format: { order size }).
-	failed := (self watch: order tests) select: [ :each | each hasFailed ].
-	(self watch: (failed collect: [ :each | each tests first ])) do: [ :job |
-			| test |
-			test := job tests first.
-			job hasFailed ifTrue: [ failing add: test -> (job resultOf: test) ].
-			job hasPassed ifTrue: [ hits at: test put: OrderedCollection new ] ]
+	failed := (self watch: order tests) select: [ :each | each hasFailed ] thenCollect: [ :each | each tests first ].
+	again := self watch: failed , failed , failed.
+	failed do: [ :test |
+			| jobs |
+			jobs := again select: [ :each | each tests first == test ].
+			(sights includesKey: test)
+				ifTrue: [ hits at: test put: OrderedCollection new ]
+				ifFalse: [ jobs detect: [ :each | each hasFailed ] ifFound: [ :job | failing add: test -> (job resultOf: test) ] ] ]
 ]
 
 { #category : 'running' }
