@@ -79,6 +79,41 @@ TOCommandTest >> tearDown [
 ]
 
 { #category : 'tests' }
+TOCommandTest >> testCause [
+
+	| report |
+	self
+		assert: (self statusOf: {
+					 'cause'.
+					 '--test'.
+					 'TOPlantedZoneTest>>testNear'.
+					 '--workers'.
+					 '4'.
+					 '--repeat'.
+					 '2'.
+					 '--report'.
+					 (self pathOf: 'report.md').
+					 '--snippet'.
+					 (self pathOf: 'snippet.st') } , self imageOption)
+		equals: 0.
+	report := (folder / 'report.md') contents lines.
+	self assert: report first equals: '# `TOPlantedZoneTest>>#testNear` depends on the time zone'.
+	self assertCollection: report includesAll: #( '## The time zone' '- Without a change, the test passed 2 of 2 times' ).
+	self assert: ((folder / 'snippet.st') contents includesSubstring: 'TOPlantedZoneTest')
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testCauseNotFound [
+
+	self
+		assert: (self statusOf:
+				 { 'cause'. '--test'. 'TOPlantedOneCulpritTest>>#testAddsNumbers'. '--workers'. '4'. '--repeat'. '2' } , self imageOption)
+		equals: 1.
+	self assert: self failureText equals: 'No cause was found'.
+	self assert: (self printed includesSubstring: 'Nothing found.')
+]
+
+{ #category : 'tests' }
 TOCommandTest >> testErrorCleansUpBeforeTheExit [
 	"The image quits at once, so the copies must be deleted before."
 
@@ -194,7 +229,7 @@ TOCommandTest >> testFindWithoutVictim [
 TOCommandTest >> testHelp [
 
 	self assert: (self statusOf: #(  )) equals: 0.
-	#( 'record' 'import' 'find' ) do: [ :each | self assert: (self printed includesSubstring: each) ].
+	#( 'record' 'import' 'find' 'cause' 'shake' ) do: [ :each | self assert: (self printed includesSubstring: each) ].
 	self assert: (self statusOf: #( 'find' '--help' )) equals: 0.
 	self assert: (self printed includesSubstring: '--victim')
 ]
@@ -400,6 +435,33 @@ TOCommandTest >> testRunIsNotReplacedByTheReport [
 					 (self pathOf: 'planted.run') } , self imageOption)
 		equals: 1.
 	self assert: (TORun readFrom: folder / 'planted.run') order size equals: 2
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testShake [
+
+	| report |
+	self
+		assert: (self statusOf: {
+					 'shake'.
+					 '--packages'.
+					 'TestOrder-Planted-Elsewhere'.
+					 '--workers'.
+					 '4'.
+					 '--report'.
+					 (self pathOf: 'report.md') } , self imageOption)
+		equals: 0.
+	report := (folder / 'report.md') contents lines.
+	self
+		assertCollection: report
+		includesAll: #( '# Tests that depend on what is around them' 'Of 3 tests, 0 fail when one thing around them changes.' )
+]
+
+{ #category : 'tests' }
+TOCommandTest >> testShakeWithoutWhat [
+
+	self assert: (self statusOf: #( 'shake' '--packages' 'Kernel-Tests' '--without' 'port, moon' ) , self imageOption) equals: 1.
+	self assert: self failureText equals: 'The option --without does not know moon'
 ]
 
 { #category : 'tests' }

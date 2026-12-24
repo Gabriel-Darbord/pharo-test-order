@@ -30,6 +30,12 @@ TOPlantedImage >> copyImage [
 ]
 
 { #category : 'accessing' }
+TOPlantedImage >> flakyPackageName [
+
+	^ 'TestOrder-Flaky'
+]
+
+{ #category : 'accessing' }
 TOPlantedImage >> imageFile [
 
 	^ folder / 'planted.image'
@@ -49,6 +55,13 @@ TOPlantedImage >> loadPackages [
 			DateAndTime now > limit ifTrue: [ self error: 'The planted cases were not loaded in two minutes' ].
 			(Delay forMilliseconds: 50) wait ].
 	status contents trimBoth = '0' ifFalse: [ self error: 'The planted cases were not loaded: ' , (folder / 'output.txt') contents ]
+]
+
+{ #category : 'accessing' }
+TOPlantedImage >> packageNames [
+	"What the copy of the image needs."
+
+	^ self plantedPackageNames copyWith: self flakyPackageName
 ]
 
 { #category : 'accessing' }
@@ -73,7 +86,7 @@ TOPlantedImage >> setUp [
 	folder := FileLocator temp asFileReference / ('testorder-planted-' , (UUID new asString first: 8)).
 	folder ensureCreateDirectory.
 	self copyImage.
-	self plantedPackageNames do: [ :each | self writePackage: each ].
+	self packageNames do: [ :each | self writePackage: each ].
 	folder / 'load.st' writeStreamDo: [ :stream | self writeScriptOn: stream ].
 	self loadPackages
 ]
@@ -155,11 +168,11 @@ TOPlantedImage >> writeScriptOn: aStream [
 	"Install the snapshot itself. To load the version would open a dialog when the image has changes in the package. The reader comes back to its stream when the version loads, so the stream must not be closed.
 	The packages come first: without them, `TestOrder-Planted-Elsewhere` would become a tag of `TestOrder-Planted`."
 
-	self plantedPackageNames do: [ :each |
+	self packageNames do: [ :each |
 			aStream
 				<< ('Object packageOrganizer ensurePackage: {1}.' format: { each printString });
 				lf ].
-	self plantedPackageNames do: [ :each |
+	self packageNames do: [ :each |
 			aStream
 			<<
 				('(MCMczReader versionFromStream: ({1} asFileReference binaryReadStreamDo: [ :stream | stream upToEnd ]) readStream) snapshot install.'
