@@ -276,7 +276,7 @@ TOCauseSearchTest >> testTwoFailuresHaveTwoCauses [
 			          (self has: 'digits' in: changes)
 				          ifTrue: [ #otherFailure ]
 				          ifFalse: [
-						          (self has: 'midnight' in: changes)
+						          (changes anySatisfy: [ :each | each kind = 'midnight' and: [ each value substrings size = 3 ] ])
 							          ifTrue: [ #failed ]
 							          ifFalse: [ #passed ] ] ].
 	self assert: (search causes collect: [ :each | each change kind ] as: Array) equals: #( 'digits' 'midnight' )

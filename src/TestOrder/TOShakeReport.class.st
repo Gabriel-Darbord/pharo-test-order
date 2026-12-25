@@ -97,6 +97,17 @@ TOShakeReport >> writeChance [
 ]
 
 { #category : 'writing' }
+TOShakeReport >> writeDisturbed [
+
+	shake disturbed ifEmpty: [ ^ self ].
+	self section: 'Tests that only the change itself makes fail'.
+	self line:
+		'These failed with a change, and in the same way with one that does the same work but leaves out what should decide. So this is no answer. A test that measures how long something takes is an example.'.
+	stream lf.
+	shake disturbed do: [ :each | self item: (self code: each victim name) ]
+]
+
+{ #category : 'writing' }
 TOShakeReport >> writeFailing [
 
 	shake failing ifEmpty: [ ^ self ].
@@ -139,6 +150,7 @@ TOShakeReport >> writeOn: aStream [
 	self writeAnswer.
 	shake findings do: [ :each | self writeFinding: each ].
 	self writeChance.
+	self writeDisturbed.
 	self writeBroken.
 	self writeFailing.
 	self writeKinds

@@ -45,15 +45,18 @@ TOMidnightChange >> changesToConfirmIn: aSight [
 
 { #category : 'reducing' }
 TOMidnightChange >> control [
+	"The same step to the next second, but in the middle of a day. When this fails too, the test measures how long something takes, and the second that I add is too much for it."
 
-	^ TODateChange value: TODateChange ordinaryMoment source: 'time' steps: 'all'
+	^ self withValue: TODateChange ordinaryMoment
 ]
 
 { #category : 'describing' }
 TOMidnightChange >> description [
 
-	^ 'The day {1} begins right before the step {2}.' format: {
-			  ('-' join: (value substrings collect: [ :each | each padLeftTo: 2 with: $0 ])).
+	^ (value substrings size = 3
+		   ifTrue: [ 'The day {1} begins right before the step {2}.' ]
+		   ifFalse: [ 'A second ends right before the step {2}, in the middle of the day {1}.' ]) format: {
+			  ('-' join: ((value substrings first: 3) collect: [ :each | each padLeftTo: 2 with: $0 ])).
 			  steps }
 ]
 

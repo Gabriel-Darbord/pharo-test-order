@@ -29,6 +29,13 @@ TOPlantedDigitsTest >> testDeepTwin [
 ]
 
 { #category : 'tests' }
+TOPlantedDigitsTest >> testDurationTwin [
+	"With zeros in the place of all the microseconds, both looks give the same second. No clock is so slow, so it is no answer."
+
+	self assert: [ (Delay forMilliseconds: 50) wait ] millisecondsToRun > 20
+]
+
+{ #category : 'tests' }
 TOPlantedDigitsTest >> testNear [
 	"On Windows the clock goes on by a thousand microseconds at once, so this fails there once in a thousand times. Elsewhere it is much rarer."
 

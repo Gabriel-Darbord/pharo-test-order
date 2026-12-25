@@ -301,6 +301,13 @@ TOCauseSearch >> isAnsweredBy: aSearch sight: aSight [
 				  cause change control isNil or: [ (self verdictsUnder: { { cause change control } } expecting: nil) first isPass ] ] ]
 ]
 
+{ #category : 'testing' }
+TOCauseSearch >> isDisturbed [
+	"Answer whether the test ended in another way only because of what a change does itself: with the control of this change it did the same, and no other change decides."
+
+	^ self isFound not and: [ baseline isAlwaysPass and: [ trials anySatisfy: [ :each | each disturbing isNotEmpty ] ] ]
+]
+
 { #category : 'searching' }
 TOCauseSearch >> isExpected: aResult [
 

@@ -24,12 +24,12 @@ Class {
 		'broken',
 		'skipped',
 		'findings',
-		'chance',
 		'runs',
 		'logBlock',
 		'lastLog',
 		'milliseconds',
-		'searchesEach'
+		'searchesEach',
+		'unexplained'
 	],
 	#category : 'TestOrder-Causes',
 	#package : 'TestOrder',
@@ -68,7 +68,7 @@ TOShake >> broken [
 TOShake >> chance [
 	"Answer the searches of the tests that failed under a change, or failed once without one, but for which no change decides each time."
 
-	^ chance
+	^ unexplained reject: [ :each | each isDisturbed ]
 ]
 
 { #category : 'private' }
@@ -95,6 +95,13 @@ TOShake >> confirm [
 		thenDo: [ :test | [ self explain: test ] ensure: [ replayer workers: workers ] ]
 ]
 
+{ #category : 'accessing' }
+TOShake >> disturbed [
+	"Answer the searches of the tests that fail because of what a change does itself. They fail with its control too, so this could not happen without me."
+
+	^ unexplained select: [ :each | each isDisturbed ]
+]
+
 { #category : 'shaking' }
 TOShake >> explain: aTest [
 	"Many tests of a class can have one cause, such as a port that all of them use. The first one gets the whole search, and for the others I only check that the answer holds."
@@ -117,7 +124,7 @@ TOShake >> explain: aTest [
 					  ifNotEmpty: [ :causes | ', ' join: (causes collect: [ :each | each change title ]) ]) }).
 	(search isFound
 		 ifTrue: [ findings ]
-		 ifFalse: [ chance ]) add: search
+		 ifFalse: [ unexplained ]) add: search
 ]
 
 { #category : 'accessing' }
@@ -170,7 +177,7 @@ TOShake >> initialize [
 	broken := OrderedCollection new.
 	skipped := OrderedCollection new.
 	findings := OrderedCollection new.
-	chance := OrderedCollection new.
+	unexplained := OrderedCollection new.
 	runs := 0.
 	milliseconds := 0.
 	logBlock := [ :text |  ]

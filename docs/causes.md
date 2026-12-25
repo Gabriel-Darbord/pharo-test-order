@@ -13,7 +13,7 @@ that it runs. The word in the first column is the one for `--without`.
 
 | Word | What is changed | How it happens in real life | What else it can disturb |
 | --- | --- | --- | --- |
-| `collector` | The garbage collector runs before a send. | The virtual machine runs it when its memory is full. That can be at any place where the code makes an object. | The test takes longer. When it reaches its time limit because of that, this is no answer. |
+| `collector` | The garbage collector runs before a send. | The virtual machine runs it when its memory is full. That can be at any place where the code makes an object. | The test takes longer. When many runs of the collector bring it to its time limit, this is no answer. |
 | `second` | The test waits before a step until the clock has just passed to the next second. | The end of a second falls between two looks at the clock. | The test takes up to one second longer. |
 | `files` | A second ends right before a step, and a file that is written in the next 10 milliseconds still has the second before. | Linux and Windows take the time of their last tick for a file, and the clock of the image is exact. | The test takes up to one second longer. |
 | `file` | A file or a folder with the same name is there already, or goes away between two steps. | Two images run on one computer and share the folder for temporary files. | Nothing. |
@@ -21,7 +21,7 @@ that it runs. The word in the first column is the one for `--without`.
 | `network` | No name of another computer is found. | The computer has no network, or the server does not answer. | Nothing: an address given as numbers is still reached. |
 | `hash` | New objects get other identity hashes, so a set or a dictionary has another order. | The hashes depend on all that ran before. | All the objects that the test makes get other hashes. |
 | `digits` | The last digits of the clock are zeros. | The clock says such a value now and then, and on some systems always. | Two looks at the clock can give the same time. |
-| `midnight` | A new day begins between two steps. | The test runs at midnight. | The times of files that other programs write do not move. |
+| `midnight` | A new day begins between two steps. | The test runs at midnight. | The time between two steps is up to one second longer. The times of files that other programs write do not move. |
 | `date` | The test runs on another day, or at another time of the day. | It does, one day. | The same. |
 | `zone` | The local time zone is another one. | The computer is in another country, or uses UTC. | The same. |
 | `folder` | A folder lists its files in another order. | Each file system has its own order. | Nothing. |
@@ -36,9 +36,11 @@ clock. The test and the code that it tests are not changed.
 The report says for each cause how it happens in real life. A failure that could
 never happen there is no answer. For this, some changes have a *control*: a
 change that does the same work, but without the thing that should decide. For
-the last day of a year, for example, it is a day in the middle of a month. When
+the last day of a year, for example, it is a day in the middle of a month. For
+midnight it is the same step to the next second, but in the middle of a day. When
 the test fails with the control too, the change itself disturbs the test, and it
-is not named as a cause.
+is not named as a cause. `shake` lists such a test in a part of its own. Most
+of these tests measure how long something takes.
 
 ## Why these
 

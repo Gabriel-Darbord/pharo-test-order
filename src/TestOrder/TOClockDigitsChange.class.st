@@ -45,9 +45,20 @@ TOClockDigitsChange >> canExplain: aResult [
 	^ aResult exceptionName ~= 'TestTookTooMuchTime'
 ]
 
+{ #category : 'reducing' }
+TOClockDigitsChange >> control [
+	"No clock counts whole seconds only. So a test that fails because two looks give the same second depends on my work, and not on the zeros. A clock with shorter steps exists, and then two equal looks are an answer too."
+
+	^ value = '6'
+		  ifTrue: [ self withValue: '6 142857' ]
+		  ifFalse: [ nil ]
+]
+
 { #category : 'describing' }
 TOClockDigitsChange >> description [
 
+	value substrings size = 1 ifFalse: [
+		^ 'The clock goes on in steps of a second, and its microseconds end with {1}.' format: { value substrings second } ].
 	^ 'The microseconds of the clock end with {1} zeros{2}.' format: {
 			  value.
 			  (steps = 'all'

@@ -58,6 +58,21 @@ TOShakeTest >> testBreaksWithoutAChange [
 ]
 
 { #category : 'tests' }
+TOShakeTest >> testDisturbed [
+	"The test fails with the change and with its control."
+
+	| shake |
+	shake := self shake: #( 'A>>#testOne' ) where: [ :name :changes |
+			         (changes anySatisfy: [ :each | each kind = 'digits' and: [ each value beginsWith: '6' ] ])
+				         ifTrue: [ #failed ]
+				         ifFalse: [ #passed ] ].
+	self assertEmpty: shake findings.
+	self assertEmpty: shake chance.
+	self assert: (shake disturbed collect: [ :each | each victim name ] as: Array) equals: #( 'A>>#testOne' ).
+	self assert: ((TOShakeReport on: shake) contents includesSubstring: '## Tests that only the change itself makes fail')
+]
+
+{ #category : 'tests' }
 TOShakeTest >> testFailsWithoutAChange [
 	"It is left out, and so is a test that was skipped."
 

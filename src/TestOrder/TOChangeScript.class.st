@@ -145,23 +145,32 @@ TOChangeScript >> change: aRecord during: aBlock [
 
 { #category : 'kinds' }
 TOChangeScript >> coarsen: aRecord during: aBlock [
-	"The value says how many of the last digits of the microseconds are zero. The digit before them is not, so that there are not more of them. Clocks of this kind exist, and each clock gives such a number now and then."
+	"The value says how many of the last digits of the microseconds are zero. The digit before them is not, so that there are not more of them. Clocks of this kind exist, and each clock gives such a number now and then. The clock has just made a step at the first look, so all the looks before its next step give the same time. For the control, a second number in the value takes the place of the zeros."
 
-	| unit |
-	unit := 10 raisedTo: (aRecord at: #value) asInteger.
+	| numbers unit shown |
+	numbers := (aRecord at: #value) substrings collect: [ :each | each asInteger ].
+	unit := 10 raisedTo: numbers first.
+	numbers size = 1 ifTrue: [ numbers := numbers , #( 0 ) ].
+	shown := Dictionary new.
 	self
 		atStepsOf: aRecord
 		do: [ :call |
-				| step now |
+				| step now last |
 				step := unit.
 				call third selector = #millisecondClockValue ifTrue: [ step := unit // 1000 max: 1 ].
 				call first == File ifTrue: [ step := 1 ].
 				step = 1
 					ifTrue: [ self proceed: call ]
 					ifFalse: [
-							now := (self proceed: call) // step.
-							now \\ 10 = 0 ifTrue: [ now := now + 1 ].
-							now * step ] ]
+							now := self proceed: call.
+							last := shown at: call third selector ifAbsent: [ { (now - step) } ].
+							now - last first < step ifFalse: [
+									last := {
+										        now.
+										        (now // step) }.
+									last second \\ 10 = 0 ifTrue: [ last at: 2 put: last second + 1 ].
+									shown at: call third selector put: last ].
+							last second * step + (numbers second * step // unit) ] ]
 		during: aBlock
 ]
 
@@ -180,10 +189,11 @@ TOChangeScript >> collect: aRecord during: aBlock [
 
 { #category : 'kinds' }
 TOChangeScript >> cross: aRecord during: aBlock [
-	"The value is a date, as a year, a month and a day. The clock shows half a second before this day begins when the test makes its first step, and the day has begun at the chosen step. The clock goes on between two steps, and never back."
+	"The value is a date, as a year, a month and a day. The clock shows half a second before this day begins when the test makes its first step, and the day has begun at the chosen step. The clock goes on between two steps, and never back. For the control, the value also has an hour, a minute and a second, and the clock comes to this moment in the same way."
 
 	| numbers seconds first |
 	numbers := (aRecord at: #value) substrings collect: [ :each | each asInteger ].
+	numbers size = 3 ifTrue: [ numbers := numbers , #( 0 0 0 ) ].
 	first := (aRecord at: #steps) asInteger.
 	aRecord at: #steps put: 'all'.
 	self
@@ -196,9 +206,9 @@ TOChangeScript >> cross: aRecord during: aBlock [
 							            year: numbers first
 							            month: numbers second
 							            day: numbers third
-							            hour: 0
-							            minute: 0
-							            second: 0) asSeconds - 1 - DateAndTime now asSeconds ].
+							            hour: numbers fourth
+							            minute: numbers fifth
+							            second: numbers sixth) asSeconds - 1 - DateAndTime now asSeconds ].
 				late := (aRecord at: #count) >= first
 					        ifTrue: [ 1 ]
 					        ifFalse: [ 0 ].

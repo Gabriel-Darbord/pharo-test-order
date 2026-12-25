@@ -188,9 +188,9 @@ TOPlantedLibrary >> noteAt: anInteger [
 
 { #category : 'clock' }
 TOPlantedLibrary >> readingOfClock [
-	"The clock of this computer has gone on after so long a time. Another clock can have longer steps."
+	"The number takes some milliseconds, and the clock of this computer has gone on after them. Another clock can have longer steps. A wait would take longer than such a step on Windows."
 
-	(Delay forMilliseconds: 5) wait.
+	5000 factorial.
 	^ Time microsecondClockValue
 ]
 

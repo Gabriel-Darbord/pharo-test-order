@@ -25,6 +25,13 @@ TOPlantedMidnightTest >> testDeepTwin [
 ]
 
 { #category : 'tests' }
+TOPlantedMidnightTest >> testDurationTwin [
+	"The change for midnight adds a part of a second, and that alone makes this fail. It is no answer."
+
+	self assert: [ TOPlantedLibrary new secondsUntilTomorrow ] millisecondsToRun < 700
+]
+
+{ #category : 'tests' }
 TOPlantedMidnightTest >> testNear [
 
 	self assert: Date today equals: Date today
