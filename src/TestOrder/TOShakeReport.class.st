@@ -28,12 +28,11 @@ TOShakeReport class >> on: aShake [
 TOShakeReport >> countsOfTitles [
 	"Answer each cause with the number of its tests, in the order in which the causes are tried. A test can have two of them."
 
-	| titles |
-	titles := shake findings flatCollect: [ :each | each causes collect: [ :cause | cause change title ] ].
 	^ (shake kinds collect: [ :each |
-			   | title |
-			   title := each basicNew title.
-			   title -> (titles occurrencesOf: title) ]) select: [ :each | each value > 0 ]
+			   each basicNew title -> (shake findings inject: 0 into: [ :sum :search |
+					    (search causes anySatisfy: [ :cause | cause change class = each ])
+						    ifTrue: [ sum + 1 + search alike size ]
+						    ifFalse: [ sum ] ]) ]) select: [ :each | each value > 0 ]
 ]
 
 { #category : 'writing' }
@@ -48,7 +47,7 @@ TOShakeReport >> writeAnswer [
 	self section: 'Answer'.
 	self line: ('Of {1} tests, {2} fail when one thing around them changes.' format: {
 				 shake order size.
-				 shake findings size }).
+				 shake foundCount }).
 	shake findings ifEmpty: [ ^ self ].
 	stream lf.
 	self countsOfTitles do: [ :each |
@@ -115,7 +114,10 @@ TOShakeReport >> writeFinding: aSearch [
 
 	self section: (self code: aSearch victim name).
 	aSearch causes do: [ :each | self writeCause: each of: aSearch ].
-	aSearch baseline isAlwaysPass ifFalse: [ self item: 'Without a change, the test ' , aSearch baseline printString ]
+	aSearch baseline isAlwaysPass ifFalse: [ self item: 'Without a change, the test ' , aSearch baseline printString ].
+	aSearch alike ifNotEmpty: [ :tests |
+			self item: 'The same change made these tests fail too. Each ran alone, only a few times: '
+				, (', ' join: (tests collect: [ :each | self code: each name ])) ]
 ]
 
 { #category : 'writing' }

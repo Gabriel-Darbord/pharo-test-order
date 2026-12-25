@@ -67,6 +67,7 @@ TOPlantedCausesTest >> shake: aClass [
 
 	^ (TOShake on: TOPlantedImage current replayer)
 		  repeats: 3;
+		  searchesEach: true;
 		  shake: (TOOrder suites:
 					   { (TOSuite
 						    named: aClass name

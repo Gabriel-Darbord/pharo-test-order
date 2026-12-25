@@ -56,6 +56,12 @@ TOVariableChange >> howItHappens [
 	^ 'Another computer, another user or a server does not set this variable.'
 ]
 
+{ #category : 'testing' }
+TOVariableChange >> isAboutSharedThing [
+
+	^ true
+]
+
 { #category : 'describing' }
 TOVariableChange >> repair [
 

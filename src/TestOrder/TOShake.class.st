@@ -6,6 +6,8 @@ I take tests that pass, and find those that fail when one thing around them chan
 	shake findings
 
 First I only look at what each test asks the world for. Then I run each test under a few changes of the things that it asked for, many tests one after the other in one copy of the image. Such a run is quick, but an earlier test can disturb a later one. So a TOCauseSearch looks at each test that failed there, alone in fresh copies. My findings are these searches, with a cause in each of them.
+
+When the cause of one test holds for others too, they are in the `alike` of its search, and I do not search for each of them: see searchesEach:.
 "
 Class {
 	#name : 'TOShake',
@@ -26,7 +28,8 @@ Class {
 		'runs',
 		'logBlock',
 		'lastLog',
-		'milliseconds'
+		'milliseconds',
+		'searchesEach'
 	],
 	#category : 'TestOrder-Causes',
 	#package : 'TestOrder',
@@ -87,22 +90,34 @@ TOShake >> confirm [
 	| workers |
 	self log: ('Looking at {1} tests alone' format: { hits size }).
 	workers := replayer workers.
-	order tests select: [ :each | hits includesKey: each ] thenDo: [ :test |
-			| search |
-			search := (TOCauseSearch test: test copy replayer: replayer)
-				          repeats: repeats;
-				          changeClasses: kinds;
-				          yourself.
-			[ search confirm: (hits at: test) sight: (sights at: test) ] ensure: [ replayer workers: workers ].
-			runs := runs + search count.
-			self log: ('	{1}: {2}' format: {
-						 test name.
-						 (search causes
-							  ifEmpty: [ 'nothing decides' ]
-							  ifNotEmpty: [ :causes | ', ' join: (causes collect: [ :each | each change title ]) ]) }).
-			(search isFound
-				 ifTrue: [ findings ]
-				 ifFalse: [ chance ]) add: search ]
+	order tests
+		select: [ :each | hits includesKey: each ]
+		thenDo: [ :test | [ self explain: test ] ensure: [ replayer workers: workers ] ]
+]
+
+{ #category : 'shaking' }
+TOShake >> explain: aTest [
+	"Many tests of a class can have one cause, such as a port that all of them use. The first one gets the whole search, and for the others I only check that the answer holds."
+
+	| search |
+	search := self searchFor: aTest.
+	(self findingsLike: aTest) do: [ :each |
+			(search isAnsweredBy: each sight: (sights at: aTest)) ifTrue: [
+					runs := runs + search count.
+					each alike add: aTest.
+					^ self log: ('	{1}: the same as {2}' format: {
+								   aTest name.
+								   each victim name }) ] ].
+	search confirm: (hits at: aTest) sight: (sights at: aTest).
+	runs := runs + search count.
+	self log: ('	{1}: {2}' format: {
+				 aTest name.
+				 (search causes
+					  ifEmpty: [ 'nothing decides' ]
+					  ifNotEmpty: [ :causes | ', ' join: (causes collect: [ :each | each change title ]) ]) }).
+	(search isFound
+		 ifTrue: [ findings ]
+		 ifFalse: [ chance ]) add: search
 ]
 
 { #category : 'accessing' }
@@ -119,12 +134,34 @@ TOShake >> findings [
 	^ findings
 ]
 
+{ #category : 'private' }
+TOShake >> findingsLike: aTest [
+	"Answer the findings that can hold for this test too, three at most. It failed under the same kinds of changes in the quick look, and is of the same class, or all of them are about a thing that classes share, such as a port."
+
+	| changes alike |
+	changes := hits at: aTest.
+	(searchesEach or: [ changes isEmpty ]) ifTrue: [ ^ #(  ) ].
+	alike := findings select: [ :each |
+			         (self signatureOf: each suspects) = (self signatureOf: changes) and: [
+					         each baseline isAlwaysPass and: [
+						         each victim builderName = aTest builderName or: [ changes allSatisfy: [ :change | change isAboutSharedThing ] ] ] ] ].
+	^ alike first: (3 min: alike size)
+]
+
+{ #category : 'accessing' }
+TOShake >> foundCount [
+	"Answer how many tests depend on something around them."
+
+	^ findings inject: 0 into: [ :sum :each | sum + 1 + each alike size ]
+]
+
 { #category : 'initialization' }
 TOShake >> initialize [
 
 	super initialize.
 	repeats := 5.
 	batchSize := 100.
+	searchesEach := false.
 	kinds := TOChange kinds.
 	order := TOOrder suites: #(  ).
 	sights := IdentityDictionary new.
@@ -289,6 +326,22 @@ TOShake >> runs [
 	^ runs
 ]
 
+{ #category : 'private' }
+TOShake >> searchFor: aTest [
+
+	^ (TOCauseSearch test: aTest copy replayer: replayer)
+		  repeats: repeats;
+		  changeClasses: kinds;
+		  yourself
+]
+
+{ #category : 'accessing' }
+TOShake >> searchesEach: aBoolean [
+	"Tell whether each test gets a whole search, also when the cause of another one holds for it."
+
+	searchesEach := aBoolean
+]
+
 { #category : 'shaking' }
 TOShake >> shake: anOrder [
 
@@ -338,6 +391,17 @@ TOShake >> shakeWithCollector [
 		        TOJob tests: each tests changes: { (TOCollectorChange everywhereIn: (each sight detailsOf: 'method')) } ].
 	self run: jobs.
 	self noteEachTestOf: jobs
+]
+
+{ #category : 'private' }
+TOShake >> signatureOf: changes [
+
+	^ changes
+		  collect: [ :each |
+				  {
+					  each kind.
+					  each value } ]
+		  as: Set
 ]
 
 { #category : 'accessing' }

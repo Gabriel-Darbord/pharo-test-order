@@ -141,6 +141,13 @@ TOChange >> howItHappens [
 ]
 
 { #category : 'testing' }
+TOChange >> isAboutSharedThing [
+	"Answer whether I am about one thing that tests of different classes can use, such as a port."
+
+	^ false
+]
+
+{ #category : 'testing' }
 TOChange >> isControl [
 	"Answer whether I have only the other effect of a change: see control."
 

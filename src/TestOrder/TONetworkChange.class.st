@@ -37,6 +37,12 @@ TONetworkChange >> howItHappens [
 	^ 'The computer has no network, or the server or the name service does not answer.'
 ]
 
+{ #category : 'testing' }
+TONetworkChange >> isAboutSharedThing [
+
+	^ true
+]
+
 { #category : 'describing' }
 TONetworkChange >> repair [
 

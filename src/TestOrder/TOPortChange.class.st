@@ -42,6 +42,12 @@ TOPortChange >> howItHappens [
 	^ 'Two images that run their tests at the same time on one computer cannot both listen to one port. After a run, the system can also keep the port for some time.'
 ]
 
+{ #category : 'testing' }
+TOPortChange >> isAboutSharedThing [
+
+	^ true
+]
+
 { #category : 'reducing' }
 TOPortChange >> keysIn: aSight [
 

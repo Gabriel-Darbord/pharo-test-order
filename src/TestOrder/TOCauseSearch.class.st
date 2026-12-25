@@ -34,7 +34,9 @@ Class {
 		'logBlock',
 		'count',
 		'changeClasses',
-		'lastLog'
+		'lastLog',
+		'alike',
+		'suspects'
 	],
 	#category : 'TestOrder-Causes',
 	#package : 'TestOrder',
@@ -66,6 +68,13 @@ TOCauseSearch class >> test: aTest replayer: aReplayer [
 	"The test runs alone, in a suite of its own. See TOTest class>>named:."
 
 	^ self order: (TOOrder suites: { (TOSuite named: aTest className tests: { aTest }) }) replayer: aReplayer
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> alike [
+	"Answer the other tests for which my causes hold too: see isAnsweredBy:sight:."
+
+	^ alike
 ]
 
 { #category : 'accessing' }
@@ -109,6 +118,7 @@ TOCauseSearch >> confirm: changes sight: aSight [
 	"These changes made the test fail in a quick look at many tests: see TOShake. When none of them decides, the test failed by chance while something else changed too, such as the order of a set. So I try all kinds then, and also when the test failed without a change."
 
 	sight := aSight.
+	suspects := changes.
 	sight needsOneImage ifTrue: [ replayer workers: 1 ].
 	self runWithoutChange.
 	baseline hasBroken ifTrue: [ ^ self stopAs: #broken ].
@@ -266,6 +276,7 @@ TOCauseSearch >> initialize [
 	causes := OrderedCollection new.
 	unstable := OrderedCollection new.
 	trials := OrderedCollection new.
+	alike := OrderedCollection new.
 	logBlock := [ :text |  ]
 ]
 
@@ -276,6 +287,18 @@ TOCauseSearch >> is: aVerdict like: aResult [
 	^ aResult isFailure
 		  ifTrue: [ aVerdict isReproduction ]
 		  ifFalse: [ aVerdict isPass ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isAnsweredBy: aSearch sight: aSight [
+	"Answer whether the causes of another test hold for mine too. That search is certain about them, so a few runs are enough here: my test must fail each time with the change, and pass with its control."
+
+	sight := aSight.
+	sight needsOneImage ifTrue: [ replayer workers: 1 ].
+	^ aSearch causes allSatisfy: [ :cause |
+			  ((self verdictsUnder: (Array new: 2 withAll: { cause change }) expecting: nil) allSatisfy: [ :each |
+				   each isReproduction and: [ each result exceptionName = cause result exceptionName ] ]) and: [
+				  cause change control isNil or: [ (self verdictsUnder: { { cause change control } } expecting: nil) first isPass ] ] ]
 ]
 
 { #category : 'searching' }
@@ -297,18 +320,18 @@ TOCauseSearch >> isExplained: aResult [
 TOCauseSearch >> isExplainedByControlOf: aCause [
 	"One run of the control is enough to refuse a cause. To keep one, the control must not even fail now and then, when the test passes each time without a change."
 
-	| control tally alike |
+	| control tally same |
 	control := aCause change control ifNil: [ ^ false ].
 	(baseline isAlwaysPass and: [ (self firstOf: { control } giving: aCause result) = 1 ]) ifTrue: [
 			self log: '	this is no answer: ' , control description.
 			^ true ].
 	tally := self tallyUnder: { control } expecting: (aCause result isFailure ifTrue: [ aCause result ]).
-	alike := tally verdicts count: [ :each | self is: each like: aCause result ].
+	same := tally verdicts count: [ :each | self is: each like: aCause result ].
 	aCause control: control tally: tally.
 	self log: ('	with its control, the test {1}: {2}' format: {
 				 tally.
 				 control description }).
-	^ alike > (baseline isAlwaysPass
+	^ same > (baseline isAlwaysPass
 		   ifTrue: [ 0 ]
 		   ifFalse: [ repeats // 2 ])
 ]
@@ -504,6 +527,13 @@ TOCauseSearch >> stopWithCauses [
 	self stopAs: (causes isEmpty
 			 ifTrue: [ #notFound ]
 			 ifFalse: [ #found ])
+]
+
+{ #category : 'accessing' }
+TOCauseSearch >> suspects [
+	"Answer the changes that made the test fail in a quick look, or nil when there was none."
+
+	^ suspects
 ]
 
 { #category : 'searching' }

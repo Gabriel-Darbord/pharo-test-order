@@ -106,6 +106,28 @@ TOShakeTest >> testKindsToLeaveOut [
 ]
 
 { #category : 'tests' }
+TOShakeTest >> testManyTestsWithOneCause [
+	"The first test of the class gets a whole search. The others run three times only, and one that does not fail then gets a search of its own."
+
+	| shake alone |
+	alone := 0.
+	shake := self shake: #( 'A>>#testOne' 'A>>#testTwo' 'A>>#testThree' 'B>>#testFour' ) where: [ :name :changes |
+			         ((changes anySatisfy: [ :each | each kind = 'digits' ]) and: [
+				          name ~= 'A>>#testThree' or: [ (alone := alone + 1) <= 2 or: [ alone > 4 ] ] ])
+				         ifTrue: [ #failed ]
+				         ifFalse: [ #passed ] ].
+	self assert: (shake findings collect: [ :each | each victim name -> (self namesOf: each alike) ] as: Array) equals: {
+			('A>>#testOne' -> #( 'A>>#testTwo' )).
+			('A>>#testThree' -> #(  )).
+			('B>>#testFour' -> #(  )) }.
+	self assert: shake foundCount equals: 4.
+	self
+		assertCollection: (TOShakeReport on: shake) contents lines
+		includesAll: #( 'Of 4 tests, 4 fail when one thing around them changes.'
+			   '- The last digits of the clock: 4' '- The same change made these tests fail too. Each ran alone, only a few times: `A>>#testTwo`' )
+]
+
+{ #category : 'tests' }
 TOShakeTest >> testNothingDecides [
 	"The test fails under a change among the others, but never alone."
 

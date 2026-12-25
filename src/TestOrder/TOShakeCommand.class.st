@@ -57,8 +57,8 @@ TOShakeCommand >> run [
 	self writeDetailsOf: shake.
 	self writeReport: (TOShakeReport on: shake) to: report.
 	shake order size = 0 ifTrue: [ ^ self context exitFailure: 'The packages have no test' ].
-	shake findings ifNotEmpty: [ :found |
-			self context exitFailure: ('{1} tests fail when one thing around them changes' format: { found size }) ]
+	shake findings ifNotEmpty: [
+		self context exitFailure: ('{1} tests fail when one thing around them changes' format: { shake foundCount }) ]
 ]
 
 { #category : 'execution' }
