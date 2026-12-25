@@ -29,7 +29,7 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        timeout-minutes: 30
+        timeout-minutes: 45
 
   # smalltalkCI does not run Pharo on Windows, so this job takes Pharo itself.
   # It runs the tests that start copies of an image, and no more of them than

@@ -167,3 +167,19 @@ TOChangeScriptTest >> testTimesOfALateFile [
 				 for: (call value: #lookupDirectory:filename: value: #( '/tmp' 'a.txt' )))
 		equals: #( 'a.txt' 99 159 false 3 )
 ]
+
+{ #category : 'tests' }
+TOChangeScriptTest >> testVariableThatIsHidden [
+	"A test can still set it, and it has its first value again at the end."
+
+	| script environment |
+	script := TOChangeScript new.
+	environment := OSEnvironment current.
+	environment at: 'TESTORDER_HIDDEN' put: 'first'.
+	[
+		script change: (script recordOf: #( 'change' 'variable' 'TESTORDER_HIDDEN' 'environment' 'all' )) during: [
+				self assert: (environment at: 'TESTORDER_HIDDEN' ifAbsent: [ 'nothing' ]) equals: 'nothing'.
+				environment at: 'TESTORDER_HIDDEN' put: 'second'.
+				self assert: (environment at: 'TESTORDER_HIDDEN') equals: 'second' ].
+		self assert: (environment at: 'TESTORDER_HIDDEN') equals: 'first' ] ensure: [ environment removeKey: 'TESTORDER_HIDDEN' ]
+]

@@ -62,6 +62,12 @@ TOVariableChange >> isAboutSharedThing [
 	^ true
 ]
 
+{ #category : 'reducing' }
+TOVariableChange >> keysIn: aSight [
+
+	^ #(  )
+]
+
 { #category : 'describing' }
 TOVariableChange >> repair [
 
@@ -77,7 +83,7 @@ TOVariableChange >> selector [
 { #category : 'describing' }
 TOVariableChange >> sideEffects [
 
-	^ 'Code outside of the test that reads the variable in the same way does not find it either.'
+	^ 'Code outside of the test that reads the variable does not find it either.'
 ]
 
 { #category : 'describing' }

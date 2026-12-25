@@ -36,3 +36,11 @@ TOPlantedVariableTest >> testNearTwin [
 
 	self denyEmpty: (OSEnvironment current at: 'PLANTED_FOLDERS' ifAbsent: [ 'no folder' ])
 ]
+
+{ #category : 'tests' }
+TOPlantedVariableTest >> testSetTwin [
+	"It gives the variable a value itself, and so needs none from outside."
+
+	OSEnvironment current at: 'PLANTED_NAME' put: 'mine'.
+	self assert: (OSEnvironment current at: 'PLANTED_NAME') equals: 'mine'
+]

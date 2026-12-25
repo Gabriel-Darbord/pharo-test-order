@@ -254,15 +254,14 @@ TOChangeScript >> framesOfStepFrom: aContext in: aRecord [
 
 { #category : 'kinds' }
 TOChangeScript >> hideVariable: aRecord during: aBlock [
-	"The value is the name of an environment variable that another computer has not."
+	"The value is the name of an environment variable that another computer has not. I really remove it from this process, so a test that sets it finds its own value."
 
-	self
-		atStepsOf: aRecord
-		do: [ :call |
-				call second first = (aRecord at: #value)
-					ifTrue: [ self outside: aRecord do: [ call second last value ] ]
-					ifFalse: [ self proceed: call ] ]
-		during: aBlock
+	| environment name value |
+	environment := OSEnvironment current.
+	name := aRecord at: #value.
+	value := environment at: name ifAbsent: [ nil ].
+	value ifNotNil: [ environment removeKey: name ].
+	aBlock ensure: [ value ifNotNil: [ environment at: name put: value ] ]
 ]
 
 { #category : 'steps' }
