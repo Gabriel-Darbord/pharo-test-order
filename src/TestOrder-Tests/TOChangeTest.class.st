@@ -187,6 +187,18 @@ TOChangeTest >> testOneImageForWhatCopiesShare [
 ]
 
 { #category : 'tests' }
+TOChangeTest >> testTimeLimitOfAWaitForOtherDigits [
+
+	| result |
+	result := TOResult
+		          outcome: 'failed'
+		          exceptionName: 'TestTookTooMuchTime'
+		          assertion: ''
+		          messageText: ''.
+	self deny: ((TOClockDigitsChange value: '6' source: 'time' steps: 'all') canExplain: result)
+]
+
+{ #category : 'tests' }
 TOChangeTest >> testTimeLimitOfManyCollections [
 
 	| result everywhere |

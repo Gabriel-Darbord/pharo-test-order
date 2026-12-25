@@ -38,6 +38,13 @@ TOClockDigitsChange >> actsOn: aStep [
 	^ aStep isOnFile not
 ]
 
+{ #category : 'testing' }
+TOClockDigitsChange >> canExplain: aResult [
+	"Code can wait until the clock gives a value with other digits. With me it waits until the time limit of SUnit, and a real clock gives such a value after a moment."
+
+	^ aResult exceptionName ~= 'TestTookTooMuchTime'
+]
+
 { #category : 'describing' }
 TOClockDigitsChange >> description [
 
