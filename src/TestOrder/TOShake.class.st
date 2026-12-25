@@ -271,9 +271,9 @@ TOShake >> read: jobs from: aLog [
 	begun = 0 ifTrue: [
 			jobs first beBroken.
 			^ jobs allButFirst ].
-	^ (begun > 1 and: [ (jobs at: begun) isBroken ])
-		  ifTrue: [ jobs allButFirst: begun - 1 ]
-		  ifFalse: [ jobs allButFirst: begun ]
+	^ jobs allButFirst: ((begun > 1 and: [ (jobs at: begun) isBroken ])
+			   ifTrue: [ begun - 1 ]
+			   ifFalse: [ begun ])
 ]
 
 { #category : 'accessing' }

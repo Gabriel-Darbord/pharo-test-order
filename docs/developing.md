@@ -87,7 +87,7 @@ checked, and `TOBrokenScript` breaks each of them on purpose.
 Run the critiques of Pharo on all the packages before a change is merged. These
 kinds stay, for these reasons:
 
-- In `TOImageScript`: globals read with `Smalltalk globals`, because a script
+- In `TOImageScript` and `TOChangeScript`: globals read with `Smalltalk globals`, because a script
   has no class to ask for an environment; `isKindOf:`, `perform:` and
   `instVarNamed:`, because it meets foreign objects and several versions of
   Pharo; `== nil`, because an unknown object must not receive a message;
@@ -95,21 +95,29 @@ kinds stay, for these reasons:
   guard clause, because an answer in the middle of a method cannot be written as
   a block; `do:` with several actions in its block; many methods, because the
   code of a copy is one class.
+- In `TOChangeScript`: a comma that puts a line of source together, because a stream
+  would hide the line.
 - In `TOBrokenScript`: everything, because it breaks the rules on purpose.
 - In `TOWrappedMethod`: `methodDict`, because it takes the place of methods, as a
   coverage tool does.
 - In the planted packages: test classes outside a package named `-Tests`,
   because these tests fail by design and must not run with the others; and
   `= true`, because the variable can be `nil`; and a variable that only one value
-  is given to, because the value is a mark that a test leaves.
+  is given to, because the value is a mark that a test leaves. In `TestOrder-Flaky` also
+  temporaries that `ensure:` reads before they have a value, as in the tests that
+  they stand for.
 - Long or complex methods, where one loop reads lines of a file or runs copies
   side by side; many arguments, where a test has several parts that name it; many
   variables, where an investigation keeps what each of its steps found and a log
-  what each kind of line says; and one short comma in a loop, which a stream
+  what each kind of line says; many methods in `TOCauseSearch`, one for each step of the
+  search; `do:` with `add:`, where a filter or a group comes between the two; and one short comma in a loop, which a stream
   would not make clearer.
 - `isKindOf:` in `TORecorder`, because a suite can hold tests and other suites.
 - `== nil` in `TOComparison`, because an unknown object must not receive a message
   there either.
+- `TOWatch` does not define the texts that `TOChange` asks for, because it only
+  watches and is never in a report. The reports have `writeTitle`, `writeAnswer` and
+  `writeRun` without a method above them, because only their own `writeOn:` sends them.
 - `BaselineOfTestOrder` is not referenced, and `specification` is on the
   subcommands of `TOCommand` only.
 
