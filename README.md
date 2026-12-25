@@ -3,15 +3,28 @@
 [![Pharo](https://img.shields.io/badge/Pharo-13--15-%23aac9ff.svg)](https://github.com/pharo-project/pharo)
 [![CI](https://github.com/Gabriel-Darbord/pharo-test-order/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/Gabriel-Darbord/pharo-test-order/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
 
-TestOrder explains an SUnit test that fails only after other tests.
+TestOrder explains an SUnit test that fails only after other tests, or only
+sometimes.
 
-Give it a run of tests in which one test, the *victim*, fails. It answers:
+**After other tests.** Give it a run of tests in which one test, the *victim*,
+fails. It answers:
 
 - the shortest list it can find of earlier tests that make the victim fail;
 - the same list without the *culprit*, with which the victim passes;
 - what the culprit left changed in the image, and which of these changes makes
   the victim fail;
 - code that reproduces the failure in an image without TestOrder.
+
+**Only sometimes.** Give it the name of the test. It changes one thing around the
+test at a time, such as the clock, the garbage collector, a file, a port or the
+network, and answers:
+
+- which of them decides, and at which statement;
+- how this happens in real life, and the usual repair;
+- code that makes the test fail each time in an image without TestOrder.
+
+It can also take whole packages whose tests pass, and list the tests that depend on
+such a thing, before they fail.
 
 It replays the tests many times, each time in a fresh copy of your image. It
 never changes your image.
@@ -27,7 +40,7 @@ Metacello new
 
 TestOrder works on macOS, Linux and Windows.
 
-## An example
+## An example: after other tests
 
 The group `Planted` has small tests that fail on purpose, to try the tool. In
 an image that you can lose, load it and save the image, because TestOrder
@@ -91,10 +104,47 @@ pharo Tools.image testorder find --image My.image --run all.run --victim 'FooTes
 explain. It does not need TestOrder. In Pharo 13, write `clap testorder` in
 place of `testorder`.
 
+## An example: only sometimes
+
+In the same image, `TOPlantedMidnightTest>>#testNear` passes. It asks for the date
+two times, so it fails when a new day begins between the two:
+
+```smalltalk
+| replayer search |
+replayer := TOReplayer image: Smalltalk imageFile asFileReference.
+replayer workers: 2.
+search := TOCauseSearch
+	test: (TOTest named: 'TOPlantedMidnightTest>>#testNear')
+	replayer: replayer.
+search search.
+(TOCauseReport on: search) contents
+```
+
+This takes about a minute. A part of the report:
+
+```
+The test depends on the start of a new day between two steps. The day 2027-01-01 begins right before the step 2. With this, it failed in the same way 10 of 10 times. Without it, it passed 10 of 10 times.
+
+- Failure: TestFailure, `Got 31 December 2026 instead of 1 January 2027.`
+- Assertion: `TOPlantedMidnightTest>>#testNear: self assert: Date today equals: Date today`
+
+**The usual repair.** Read the date and the time once, with `DateAndTime now`, and take both from this value.
+```
+
+From a shell, for one test and for whole packages of your own:
+
+```sh
+pharo Tools.image testorder cause --image My.image --test 'FooTest>>#testBar'
+pharo Tools.image testorder shake --image My.image --packages 'My-.*' --report shake.md
+```
+
 ## What it does not cover
 
-- A failure that depends on time or on processes, and not on the order of the
-  tests. TestOrder says so after the repeated replays, and stops.
+- A failure that depends on the order in which processes run. When nothing else
+  decides, the report shows how to go on with
+  [Interleavings](https://github.com/Gabriel-Darbord/pharo-interleavings).
+- A cause that [this page](docs/causes.md) does not list, or two causes at once.
+  "Nothing found" is no proof that a test is stable.
 - A proof that the list is the shortest one possible. TestOrder checks that no
   single test can be left out of the list.
 - What tests write outside the image. Each copy has its own home folder and its
@@ -106,9 +156,13 @@ place of `testorder`.
 - [How it works](docs/how-it-works.md): the steps, the verdicts, and what each
   answer means
 - [Runs](docs/runs.md): record a run, or read one from the CI of Pharo
+- [What makes a test fail only sometimes](docs/causes.md): what is changed around a
+  test, and why
 - [Command line](docs/command-line.md): the subcommands and their options
 - [A real case](docs/real-case.md): a test of Monticello that fails now and
   then on the CI of Pharo
+- [Real cases of tests that fail only sometimes](docs/flaky-cases.md): ten flaky tests of
+  Pharo, and what TestOrder finds in whole packages
 - [Developing TestOrder](docs/developing.md): the packages, the tests and the
   planted cases
 - [Changelog](CHANGELOG.md)

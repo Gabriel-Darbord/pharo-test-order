@@ -23,11 +23,12 @@ for it and shows what it prints.
 
 A command ends with the status 0 when it did its work. It ends with 1, and
 prints the reason, when an option is wrong, when a file is missing or cannot be
-read as what it should be, when `find` found no list, when a run has no test, or when the run of `record` stopped
-before its end. The file of such a run is still written, with the tests that
+read as what it should be, when `find` found no list, when `cause` found no cause,
+when a run has no test, or when the run of `record` stopped before its end. The file of such a run is still written, with the tests that
 began. `find` also ends with 1 when the snippet does not make the victim fail in
-the same way. The report is then written and says so, and the snippet is not
-written.
+the same way, and so does `cause`. The report is then written and says so, and the
+snippet is not written. `shake` ends with 1 when a test depends on something
+around it, so that the job of a CI fails.
 
 A subcommand replaces a file only when TestOrder wrote it, as a file of the same
 kind: a run, a report or a snippet. It never replaces another file. It never
@@ -42,7 +43,7 @@ that you want to be replaced.
 | Option | Meaning |
 | --- | --- |
 | `--image` | The image to use. Required. |
-| `--run` | The file of the [run](runs.md). `record` and `import` write it, `find` reads it. Required. |
+| `--run` | The file of the [run](runs.md). `record` and `import` write it, `find` and `cause` read it. Required, but not for `cause`. `shake` does not have it. |
 | `--vm` | The virtual machine for the image. By default, the one that runs `Tools.image`. Give it when the two images have different versions of Pharo. |
 | `--limit` | The time in seconds that one replay may take, at least 1. It also holds for the copy that lists the tests of the packages: when the list is not complete in time, the command ends with an error. |
 | `--folder` | The folder in which TestOrder makes its own folder for the copies. By default, the folder for temporary files. |
@@ -106,3 +107,47 @@ pharo Copy.image st snippet.st --quit
 In Pharo 13, the image takes every command line that names a file ending in
 `.st` for its own command `st`. So give the snippet another name there, such as
 `--snippet snippet.txt`, and rename the file before you run it.
+
+## `cause`
+
+Searches what around a test makes it fail only sometimes, and writes the report.
+[What makes a test fail only sometimes](causes.md) lists what is changed.
+
+```sh
+pharo Tools.image testorder cause --image My.image --test 'FooTest>>#testBar' \
+	--workers 2 --report cause.md --snippet cause.st
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--test` | The test to explain. Required. |
+| `--run` | A run in which this test failed. The tests that came before it then run before it each time, and a cause that gives another failure than the one of the run is named after the others. By default, the test runs alone. |
+| `--workers` | How many images may run at once, at least 1. More of them than the computer can serve make each one slow, and a slow computer is one of the causes. |
+| `--repeat` | How many times a run is repeated to be sure of a cause. |
+| `--report` | The file for the report. By default, the report goes to the console. |
+| `--snippet` | The file for the code that makes the test fail each time in a stock image. |
+
+The snippet needs only SUnit and the test. Run it in a copy of the image, as the
+one of `find`. When the test also needs earlier tests, the snippet has them too.
+
+## `shake`
+
+Takes packages whose tests pass, and lists the tests that fail when one thing
+around them changes. A project can run it once a week in its CI.
+
+```sh
+pharo Tools.image testorder shake --image My.image --packages 'My-.*' \
+	--workers 2 --report shake.md --details causes
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--packages` | Names of packages with commas between them, as for `record`. Required. |
+| `--without` | What not to change, with commas between the words. `testorder shake --help` prints the words. |
+| `--workers` | How many images may run at once, at least 1. |
+| `--repeat` | How many times a run is repeated to be sure of a cause. |
+| `--report` | The file for the report. By default, the report goes to the console. |
+| `--details` | A folder for the reports, as `cause` writes them, each with its code for a stock image. Tests that share a cause, such as a port, have one report together. |
+
+A test that fails without a change is named apart, and nothing is changed around
+it. Use `cause` for it.

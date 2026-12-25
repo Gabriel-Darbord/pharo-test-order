@@ -4,8 +4,9 @@
 
 | Package | Contents |
 | --- | --- |
-| `TestOrder` | The tool. Its tags follow the steps: `Orders`, `Record`, `Replay`, `Search`, `Explain` and `Use`. |
-| `TestOrder-Planted`, `TestOrder-Planted-Elsewhere` | The planted cases. |
+| `TestOrder` | The tool. Its tags follow the steps: `Orders`, `Record`, `Replay`, `Search`, `Explain`, `Causes` and `Use`. |
+| `TestOrder-Planted`, `TestOrder-Planted-Elsewhere` | The planted cases of an order. |
+| `TestOrder-Flaky` | The planted cases of what is around a test. |
 | `TestOrder-Tests` | The tests. The tag `Images` has the ones that start images, and `Models` the others. |
 
 The baseline has the groups `Core`, `Planted`, `Tests` and `default`, which is
@@ -31,6 +32,23 @@ method of another one, and a victim that fails in a replay only.
 Their victims fail on purpose, and one of their tests never ends. So run
 `TestOrder-Tests`, which replays them in copies, and not the planted packages.
 
+In `TestOrder-Flaky`, each class is for one thing that can be changed. `testNear`
+depends on it in the test itself, and `testDeep` in the code that it runs, which
+is in `TOPlantedLibrary`. `testNearTwin` and `testDeepTwin` use the same thing
+correctly. `TOPlantedCausesTest` checks that `shake` names the right cause for the
+first two, with code that shows it, and nothing for the twins. The tests of
+`TOPlantedVariableTest` need the variable `PLANTED_FOLDERS`, which `TOPlantedImage`
+sets.
+
+## A new kind of change
+
+A kind is a subclass of `TOChange`, named in `TOChange class>>kinds`. The class
+side chooses the changes to try from what the test asked for, which a `TOSight`
+holds. The instance side has the texts of the report, the control and the
+selector of the method of `TOChangeScript` that makes the change. Add a class with
+two planted tests and their twins, a test in `TOPlantedCausesTest`, and a line in
+[What makes a test fail only sometimes](causes.md).
+
 ## The tests
 
 ```smalltalk
@@ -45,8 +63,8 @@ cases of the running image in the copy. Two variables of the environment change
 what they do:
 
 - `TESTORDER_WORKERS`: how many images may run at once.
-- `TESTORDER_REPETITIONS`: how many times each planted case is solved. An answer
-  must be right each time.
+- `TESTORDER_REPETITIONS`: how many times each planted case of an order is solved. An
+  answer must be right each time.
 
 `TOExhaustiveSearchTest` checks the search without trusting it. It tries every
 sublist of small lists, in the order of the list, and checks two things: the
@@ -56,8 +74,9 @@ planted cases in real images.
 
 ## The code that runs in a copy
 
-`TOImageScript` is not loaded in a copy. `TOScriptWriter` writes each of its
-methods as a block, so its instance side has rules: no instance variables, no
+`TOImageScript` and its subclass `TOChangeScript`, which makes the changes, are not
+loaded in a copy. `TOScriptWriter` writes each of their
+methods as a block, so their instance side has rules: no instance variables, no
 `super`, `self` only to call its own methods, an answer only as the last
 statement, four arguments at most, and nothing that a stock image of a supported
 version does not have. `TOScriptWriterTest` checks the rules that can be
@@ -103,7 +122,8 @@ runs them on the development version, which a change in Pharo can break.
 smalltalkCI does not run Pharo on Windows. So `ci.yml` has one more job, which
 gets Pharo from files.pharo.org and runs, on Windows, the tests that start copies
 of an image: `TOImageCopyTest`, `TOReplayerTest`, `TORecorderTest`,
-`TOCommandTest` and `TOOutputFileTest`.
+`TOCommandTest` and `TOOutputFileTest`. It also runs the planted cases of a port and of
+the clock of the files, because Windows does these two in its own way.
 
 Both measure the coverage of `TestOrder`. For this, smalltalkCI puts an object
 of its own in the place of each method until the method runs. Code that reads

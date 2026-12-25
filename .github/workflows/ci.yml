@@ -63,6 +63,8 @@ jobs:
             suite := TestSuite named: 'Copies on Windows'.
             { TOImageCopyTest. TOReplayerTest. TORecorderTest. TOCommandTest. TOOutputFileTest }
               do: [ :each | suite addTest: each buildSuite ].
+            #( testPort testFileClock ) do: [ :each |
+              suite addTest: (TOPlantedCausesTest selector: each) ].
             result := suite run.
             result errors asArray , result failures asArray
               do: [ :each | Stdio stdout << each printString; lf ].
