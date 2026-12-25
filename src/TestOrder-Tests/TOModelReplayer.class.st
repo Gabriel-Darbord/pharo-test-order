@@ -5,7 +5,7 @@ I answer logs from a rule instead of from images, so a test can try many searche
 		steps: #( #( 'time' '1' 'microsecondClockValue' 'A>>#now 3 5' ) )
 		rule: [ :name :changes | (changes anySatisfy: [ :each | each kind = 'second' ]) ifTrue: [ #failed ] ifFalse: [ #passed ] ]
 
-The steps are what each test does: the fields of a TOStep. The rule gets the name of a test and the changes around it. It answers `#passed`, `#failed`, `#otherFailure`, `#skipped`, or `#broke` when the copy stops there.
+The steps are what each test does: the fields of a TOStep. The rule gets the name of a test and the changes around it. It answers `#passed`, `#failed`, `#otherFailure`, `#tookTooLong`, `#skipped`, or `#broke` when the copy stops there.
 "
 Class {
 	#name : 'TOModelReplayer',
@@ -107,7 +107,8 @@ TOModelReplayer >> write: aPlan on: aStream [
 					kind = #broke ifTrue: [ ^ false ].
 					{
 						(#failed -> 'TestFailure').
-						(#otherFailure -> 'Error') } select: [ :each | each key = kind ] thenDo: [ :each |
+						(#otherFailure -> 'Error').
+						(#tookTooLong -> 'TestTookTooMuchTime') } select: [ :each | each key = kind ] thenDo: [ :each |
 							self
 								write: {
 										'failed'.

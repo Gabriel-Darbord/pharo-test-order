@@ -187,6 +187,21 @@ TOChangeTest >> testOneImageForWhatCopiesShare [
 ]
 
 { #category : 'tests' }
+TOChangeTest >> testTimeLimitOfManyCollections [
+
+	| result everywhere |
+	result := TOResult
+		          outcome: 'failed'
+		          exceptionName: 'TestTookTooMuchTime'
+		          assertion: ''
+		          messageText: ''.
+	everywhere := TOCollectorChange value: 'full' source: 'send' steps: 'A>>#one 1 1;A>>#two 1 1'.
+	self deny: (everywhere canExplain: result).
+	self assert: ((everywhere withKeys: #( 'A>>#one 1 1' )) canExplain: result).
+	self assert: ((TOPortChange value: 4000 source: 'port' steps: 'all') canExplain: result)
+]
+
+{ #category : 'tests' }
 TOChangeTest >> testVariablesThatEveryComputerHas [
 
 	| sight |

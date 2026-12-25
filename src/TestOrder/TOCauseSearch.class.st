@@ -593,10 +593,12 @@ TOCauseSearch >> try: changes [
 TOCauseSearch >> try: changes in: aTrial [
 
 	(self verdictsUnder: (changes collect: [ :each | { each } ]) expecting: nil) with: changes do: [ :verdict :change |
-			verdict isBroken ifTrue: [ aTrial broken add: change ].
-			(self isHit: verdict)
-				ifTrue: [ aTrial hits add: change -> verdict result ]
-				ifFalse: [ verdict isReproduction ifTrue: [ aTrial failing add: change -> verdict result ] ] ]
+			(verdict isBroken or: [ verdict isReproduction and: [ (change canExplain: verdict result) not ] ])
+				ifTrue: [ aTrial broken add: change ]
+				ifFalse: [
+						(self isHit: verdict)
+							ifTrue: [ aTrial hits add: change -> verdict result ]
+							ifFalse: [ verdict isReproduction ifTrue: [ aTrial failing add: change -> verdict result ] ] ] ]
 ]
 
 { #category : 'searching' }
@@ -607,13 +609,13 @@ TOCauseSearch >> tryAll [
 
 { #category : 'searching' }
 TOCauseSearch >> tryPartsOf: changes in: aTrial [
-	"A change that acts at many steps can stop the image at one of them, and the test then does not end. So I try each half of its steps, and halves of the halves, until the test ends in another way or one step is left."
+	"A change that acts at many steps can stop the image at one of them, and the test then does not end. Or all these steps together take longer than the time limit of the test. So I try each half of its steps, and halves of the halves, until the test ends in another way or one step is left."
 
 	| parts size |
 	aTrial hits ifNotEmpty: [ ^ self ].
 	parts := changes flatCollect: [ :each | self halvesOf: each ] as: Array.
 	parts ifEmpty: [ ^ self ].
-	self log: ('	the run did not come to its end, so trying {1} parts' format: { parts size }).
+	self log: ('	the run did not come to its end in time, so trying {1} parts' format: { parts size }).
 	aTrial addChanges: parts.
 	size := aTrial broken size.
 	self try: parts in: aTrial.

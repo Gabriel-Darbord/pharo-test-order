@@ -104,7 +104,7 @@ TOCauseReport >> textOfBroken: changes [
 	| steps |
 	steps := changes last steps.
 	^ String streamContents: [ :text |
-			  text << '. With ' << changes size asString << ', the run did not come to its end'.
+			  text << '. With ' << changes size asString << ', the run did not come to its end in time'.
 			  (changes size = 1 or: [ steps = 'all' or: [ steps includes: $; ] ]) ifFalse: [
 				  text << ', the last time with a change at the step ' << (self code: steps) ] ]
 ]

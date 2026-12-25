@@ -218,8 +218,11 @@ TOShake >> milliseconds [
 { #category : 'running' }
 TOShake >> note: aJob [
 
-	aJob isBroken ifTrue: [ aJob tests do: [ :each | broken add: each -> aJob changes first ] ].
-	aJob failedTests do: [ :each | (hits at: each ifAbsentPut: [ OrderedCollection new ]) add: aJob changes first ]
+	| change |
+	change := aJob changes first.
+	aJob isBroken ifTrue: [ aJob tests do: [ :each | broken add: each -> change ] ].
+	aJob failedTests do: [ :each |
+		(change canExplain: (aJob resultOf: each)) ifTrue: [ (hits at: each ifAbsentPut: [ OrderedCollection new ]) add: change ] ]
 ]
 
 { #category : 'running' }

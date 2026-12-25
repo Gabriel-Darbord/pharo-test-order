@@ -59,6 +59,13 @@ TOCollectorChange class >> quickCandidatesFrom: aSight [
 	^ #(  )
 ]
 
+{ #category : 'testing' }
+TOCollectorChange >> canExplain: aResult [
+	"SUnit ends a test after a time limit. Many runs of the garbage collector take that long, and one does not."
+
+	^ aResult exceptionName ~= 'TestTookTooMuchTime' or: [ (steps = 'all' or: [ steps includes: $; ]) not ]
+]
+
 { #category : 'choosing' }
 TOCollectorChange >> changesToConfirmIn: aSight [
 

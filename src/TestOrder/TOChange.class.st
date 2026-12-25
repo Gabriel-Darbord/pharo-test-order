@@ -91,6 +91,13 @@ TOChange >> actsOn: aStep [
 	^ true
 ]
 
+{ #category : 'testing' }
+TOChange >> canExplain: aResult [
+	"Answer whether the test can end like this because of the thing that I am about, and not because of my work."
+
+	^ true
+]
+
 { #category : 'choosing' }
 TOChange >> changesToConfirmIn: aSight [
 	"I made a test fail in a quick look at many tests. Answer the changes to try when this test runs alone."

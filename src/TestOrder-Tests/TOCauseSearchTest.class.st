@@ -158,6 +158,26 @@ TOCauseSearchTest >> testCollectorThatStopsTheImage [
 ]
 
 { #category : 'tests' }
+TOCauseSearchTest >> testCollectorThatTakesTooLong [
+	"With the garbage collector at three places, the test reaches the time limit of SUnit. That is my own work, and says nothing about the test."
+
+	| search |
+	search := self searchSteps: self collectorSteps rule: [ :changes |
+			          (self collects: 'A>>#testVictim 1 1' in: changes) & (self collects: 'A>>#testVictim 2 1' in: changes)
+				          ifTrue: [ #tookTooLong ]
+				          ifFalse: [ #passed ] ].
+	self assert: search status equals: #notFound.
+	search := self searchSteps: self collectorSteps rule: [ :changes |
+			          (self collects: 'A>>#testVictim 1 1' in: changes)
+				          ifTrue: [
+						          (self collects: 'A>>#testVictim 2 1' in: changes)
+							          ifTrue: [ #tookTooLong ]
+							          ifFalse: [ #failed ] ]
+				          ifFalse: [ #passed ] ].
+	self assert: search causes first change steps equals: 'A>>#testVictim 1 1'
+]
+
+{ #category : 'tests' }
 TOCauseSearchTest >> testControlRefusesAChange [
 	"A wait alone makes the test fail too. So the end of the second is no answer."
 
