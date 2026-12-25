@@ -384,14 +384,17 @@ TOCauseSearch >> planUnder: changes [
 
 { #category : 'searching' }
 TOCauseSearch >> reduce: aChange ending: aResult [
-	"Leave out the steps that are not needed."
+	"Leave out the steps that are not needed. The steps are those that the test makes without a change. With one it can make more of them, such as a client that tries again without a network. When all the known steps are not enough, the change keeps all steps."
 
-	| keys |
+	| keys least |
 	keys := aChange keysIn: sight.
 	keys size < 2 ifTrue: [ ^ aChange ].
-	^ aChange withKeys:
-		  ((TOReducer firstOf: [ :candidates | self firstOf: (candidates collect: [ :each | aChange withKeys: each ]) giving: aResult ])
-			   reduce: keys)
+	least := (TOReducer firstOf: [ :candidates |
+		          self firstOf: (candidates collect: [ :each | aChange withKeys: each ]) giving: aResult ]) reduce: keys.
+	least size < keys size ifTrue: [ ^ aChange withKeys: least ].
+	^ (self firstOf: { (aChange withKeys: keys) } giving: aResult) = 0
+		  ifTrue: [ aChange ]
+		  ifFalse: [ aChange withKeys: keys ]
 ]
 
 { #category : 'accessing' }

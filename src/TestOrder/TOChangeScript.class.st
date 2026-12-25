@@ -54,7 +54,7 @@ TOChangeScript >> atSendsOf: aRecord do: anAction during: aBlock [
 								        control: #before;
 								        yourself.
 							links add: link.
-							node link: link ] ] ].
+							(self nodeBefore: node) link: link ] ] ].
 	aBlock ensure: [ links do: [ :each | each uninstall ] ]
 ]
 
@@ -221,18 +221,19 @@ TOChangeScript >> cutNetwork: aRecord during: aBlock [
 
 { #category : 'steps' }
 TOChangeScript >> framesOfStepFrom: aContext in: aRecord [
-	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. I keep no context, because they go on."
+	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. My own methods are among them when the test handles an error that I signaled, and then goes on. I keep no context, because they go on."
 
 	| frames context isOfTest |
 	frames := OrderedCollection new.
 	isOfTest := false.
 	context := aContext.
-	[ context isNil or: [ self isBelowTheTest: context in: aRecord ] ] whileFalse: [
+	[ context isNil or: [ self isBelowTheTest: context ] ] whileFalse: [
 			(context receiver isKindOf: TestAsserter) ifTrue: [ isOfTest := true ].
-			frames add: {
-					context homeMethod.
-					context method.
-					context executedPC }.
+			context homeMethod == (aRecord at: #home) ifFalse: [
+					frames add: {
+							context homeMethod.
+							context method.
+							context executedPC } ].
 			context := context sender ].
 	^ (isOfTest or: [ context isNil and: [ ((aRecord at: #others) includes: Processor activeProcess) not ] ])
 		  ifTrue: [ frames asArray ]
@@ -253,11 +254,10 @@ TOChangeScript >> hideVariable: aRecord during: aBlock [
 ]
 
 { #category : 'steps' }
-TOChangeScript >> isBelowTheTest: aContext in: aRecord [
+TOChangeScript >> isBelowTheTest: aContext [
 
-	^ aContext homeMethod == (aRecord at: #home) or: [
-			  (aContext receiver isKindOf: TestExecutionEnvironment) or: [
-				  (aContext receiver isKindOf: TestCase) and: [ #( #performTest #runCase #runCaseManaged ) includes: aContext selector ] ] ]
+	^ (aContext receiver isKindOf: TestExecutionEnvironment) or: [
+		  (aContext receiver isKindOf: TestCase) and: [ #( #performTest #runCase #runCaseManaged ) includes: aContext selector ] ]
 ]
 
 { #category : 'changes' }
@@ -493,6 +493,26 @@ TOChangeScript >> movedTimesIn: anObject by: seconds for: aSelector [
 			places do: [ :each |
 				(entry size >= each and: [ (entry at: each) isInteger ]) ifTrue: [ entry at: each put: (entry at: each) + seconds ] ] ].
 	^ anObject
+]
+
+{ #category : 'collector' }
+TOChangeScript >> nodeBefore: aSend [
+	"Answer the node to put a link on, so that the link runs right before the send. The virtual machine of Pharo 13 loses the receiver of the outer send when code runs between a constant and the operator that takes it, as in `list add: 3 + 4`. So the link goes before the constants."
+
+	| areConstants |
+	areConstants := aSend selector isBinary
+		                ifTrue: [
+				                {
+					                aSend receiver.
+					                aSend arguments first } collect: [ :each |
+					                each isLiteralNode or: [ #( 'nil' 'true' 'false' ) includes: each sourceCode ] ] ]
+		                ifFalse: [ #( false false ) ].
+	^ areConstants last
+		  ifTrue: [
+				  areConstants first
+					  ifTrue: [ aSend receiver ]
+					  ifFalse: [ aSend arguments first ] ]
+		  ifFalse: [ aSend ]
 ]
 
 { #category : 'steps' }

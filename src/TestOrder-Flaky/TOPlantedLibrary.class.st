@@ -71,18 +71,23 @@ TOPlantedLibrary >> export: names to: aFolder [
 
 { #category : 'network' }
 TOPlantedLibrary >> firstBytesFrom: aHost [
+	"I try a second time while I handle the first error, as many clients do."
 
-	| stream |
-	stream := SocketStream openConnectionToHostNamed: aHost port: 80.
+	| open stream |
+	open := [ SocketStream openConnectionToHostNamed: aHost port: 80 ].
+	stream := open
+		          on: NameLookupFailure
+		          do: [ :error | open value ].
 	^ [
-	  stream
-		  nextPutAll: 'HEAD / HTTP/1.0';
-		  crlf;
-		  nextPutAll: 'Host: ' , aHost;
-		  crlf;
-		  crlf;
-		  flush.
-	  (stream next: 4) asString ] ensure: [ stream close ]
+		  stream
+			  nextPutAll: 'HEAD / HTTP/1.0';
+			  crlf;
+			  nextPutAll: 'Host: ';
+			  nextPutAll: aHost;
+			  crlf;
+			  crlf;
+			  flush.
+		  (stream next: 4) asString ] ensure: [ stream close ]
 ]
 
 { #category : 'files' }

@@ -51,6 +51,18 @@ TOChangeScriptTest >> testMovedFileTimes [
 ]
 
 { #category : 'tests' }
+TOChangeScriptTest >> testNodeBeforeAnOperator [
+
+	| nodeIn |
+	nodeIn := [ :text | (TOChangeScript new nodeBefore: (OCParser parseExpression: text)) sourceCode ].
+	self assert: (nodeIn value: 'x + 4') equals: '4'.
+	self assert: (nodeIn value: '3 + 4') equals: '3'.
+	self assert: (nodeIn value: 'x == nil') equals: 'nil'.
+	self assert: (nodeIn value: '3 + x') equals: '3 + x'.
+	self assert: (nodeIn value: 'x max: 4') equals: 'x max: 4'
+]
+
+{ #category : 'tests' }
 TOChangeScriptTest >> testRecordOfAChange [
 	"A plan writes the fields as texts."
 

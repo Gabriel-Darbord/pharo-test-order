@@ -96,6 +96,19 @@ TOCauseSearchTest >> testChangeThatDoesNotDecide [
 ]
 
 { #category : 'tests' }
+TOCauseSearchTest >> testChangeThatLeadsToMoreSteps [
+	"With the change, the test looks at the clock a fourth time. So the three steps that it makes without the change are not enough."
+
+	| search |
+	search := self searchSteps: self clockSteps rule: [ :changes |
+			          (changes anySatisfy: [ :each | each kind = 'digits' and: [ each steps = 'all' ] ])
+				          ifTrue: [ #failed ]
+				          ifFalse: [ #passed ] ].
+	self assert: search isFound.
+	self assert: search causes first change steps equals: 'all'
+]
+
+{ #category : 'tests' }
 TOCauseSearchTest >> testCollectorAtTwoPlaces [
 	"Only the methods of the steps that are left stay in the change."
 
