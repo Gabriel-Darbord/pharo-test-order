@@ -85,11 +85,13 @@ TOCauseReport >> search: aCauseSearch [
 
 { #category : 'writing' }
 TOCauseReport >> shortenedPlace: texts [
-	"The calls of blocks tell nothing. Of the others, the outer ones are those of the test and of the code that it tests, and the last one says what the system was asked for."
+	"The calls of blocks tell nothing, and those that start a process neither. Of the others, the outer ones are those of the test and of the code that it tests, and the last one says what the system was asked for."
 
 	| all |
 	all := (texts reject: [ :each |
-		        each isEmpty or: [ (each beginsWith: 'BlockClosure>>') or: [ each beginsWith: 'FullBlockClosure>>' ] ] ]) reversed.
+		        each isEmpty or: [
+			        #( 'BlockClosure>>' 'FullBlockClosure>>' 'Process>>#on:do:' ) anySatisfy: [ :start | each beginsWith: start ] ] ])
+		       reversed.
 	all size <= 7 ifTrue: [ ^ all collect: [ :each | self code: each ] ].
 	^ ((all first: 5) collect: [ :each | self code: each ]) , { ('and {1} more calls' format: { (all size - 6) }) }
 	  , { (self code: all last) }

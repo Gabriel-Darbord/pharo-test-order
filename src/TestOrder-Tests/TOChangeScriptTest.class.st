@@ -87,6 +87,35 @@ TOChangeScriptTest >> testScriptKeepsTheRules [
 ]
 
 { #category : 'tests' }
+TOChangeScriptTest >> testSeedIsNoStepOfTheClock [
+	"A generator can take its seed from the clock. With a clock that is changed, it would give the same numbers each time."
+
+	| script recordOf random |
+	script := TOChangeScript new.
+	recordOf := [ :source |
+		            {
+			            (#source -> source).
+			            (#home -> nil).
+			            (#others -> #(  )) } asDictionary ].
+	random := Random seed: 1.
+	self assertEmpty: (script
+			 framesOfStepFrom: (Context
+					  sender: thisContext
+					  receiver: random
+					  method: Random >> #next
+					  arguments: #(  ))
+			 in: (recordOf value: 'time')).
+	self denyEmpty: (script
+			 framesOfStepFrom: (Context
+					  sender: thisContext
+					  receiver: random
+					  method: Random >> #next
+					  arguments: #(  ))
+			 in: (recordOf value: 'random')).
+	self denyEmpty: (script framesOfStepFrom: thisContext in: (recordOf value: 'time'))
+]
+
+{ #category : 'tests' }
 TOChangeScriptTest >> testSnippetOfEachKindCompiles [
 	"Only the methods that a change needs are in its code. Inside a block, the code is compiled and does not run."
 

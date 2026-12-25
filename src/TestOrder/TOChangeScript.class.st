@@ -221,21 +221,23 @@ TOChangeScript >> cutNetwork: aRecord during: aBlock [
 
 { #category : 'steps' }
 TOChangeScript >> framesOfStepFrom: aContext in: aRecord [
-	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. My own methods are among them when the test handles an error that I signaled, and then goes on. I keep no context, because they go on."
+	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. A generator of random numbers that takes its seed from the clock is a matter of `random` only: with a clock that is changed, it could give the same numbers each time. My own methods are among the callers when the test handles an error that I signaled, and then goes on. I keep no context, because they go on."
 
-	| frames context isOfTest |
+	| frames context isOfTest isSeed |
 	frames := OrderedCollection new.
 	isOfTest := false.
+	isSeed := false.
 	context := aContext.
 	[ context isNil or: [ self isBelowTheTest: context ] ] whileFalse: [
 			(context receiver isKindOf: TestAsserter) ifTrue: [ isOfTest := true ].
+			(context receiver isKindOf: Random) ifTrue: [ isSeed := (aRecord at: #source) ~= 'random' ].
 			context homeMethod == (aRecord at: #home) ifFalse: [
 					frames add: {
 							context homeMethod.
 							context method.
 							context executedPC } ].
 			context := context sender ].
-	^ (isOfTest or: [ context isNil and: [ ((aRecord at: #others) includes: Processor activeProcess) not ] ])
+	^ (isSeed not and: [ isOfTest or: [ context isNil and: [ ((aRecord at: #others) includes: Processor activeProcess) not ] ] ])
 		  ifTrue: [ frames asArray ]
 		  ifFalse: [ #(  ) ]
 ]
