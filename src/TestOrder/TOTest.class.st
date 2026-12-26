@@ -138,6 +138,21 @@ TOTest >> name [
 						  build } ]
 ]
 
+{ #category : 'accessing' }
+TOTest >> nameForFile [
+	"Answer a name that every file system takes. Parameters can hold any letter, and be long. So two tests can have the same name for a file."
+
+	| text safe |
+	text := (self name copyReplaceAll: '>>#' with: '-') copyReplaceAll: ':' with: '_'.
+	safe := String streamContents: [ :stream |
+			        text do: [ :each |
+					        stream nextPut: ((each isAlphaNumeric and: [ each codePoint < 128 ]) | (each = $_)
+							         ifTrue: [ each ]
+							         ifFalse: [ $- ]) ] ].
+	safe := '-' join: ((safe splitOn: $-) reject: [ :each | each isEmpty ]).
+	^ safe first: (120 min: safe size)
+]
+
 { #category : 'private' }
 TOTest >> nameOfPlace [
 	"The position is a part of it when nothing else tells two tests apart."

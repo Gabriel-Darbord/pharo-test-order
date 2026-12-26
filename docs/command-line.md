@@ -36,7 +36,9 @@ writes a file whose name ends in `.image`, `.changes` or `.sources`, whatever th
 file holds: these belong to an image. Each kind has one line that is always the same, at a fixed place: the first line
 of a run, the second of a snippet and the third of a report. TestOrder compares
 this whole line, and does it before its work begins. So do not change it in a file
-that you want to be replaced.
+that you want to be replaced. The files of `shake --details` have the names of
+tests, so they are compared as soon as the image has listed its tests, each file that
+a test of the packages can have.
 
 ## Options of every subcommand
 
@@ -120,7 +122,7 @@ pharo Tools.image testorder cause --image My.image --test 'FooTest>>#testBar' \
 
 | Option | Meaning |
 | --- | --- |
-| `--test` | The test to explain. Required. |
+| `--test` | The test to explain. Required. A test with parameters has the name that the reports print, such as `'FooTest>>#testBar(#size->3)'`. When two tests of a class have the same name, the first one is taken. |
 | `--run` | A run in which this test failed. The tests that came before it then run before it each time, and a cause that gives another failure than the one of the run is named after the others. By default, the test runs alone. |
 | `--workers` | How many images may run at once, at least 1. More of them than the computer can serve make each one slow, and a slow computer is one of the causes. |
 | `--repeat` | How many times a run is repeated to be sure of a cause. |
@@ -147,7 +149,7 @@ pharo Tools.image testorder shake --image My.image --packages 'My-.*' \
 | `--workers` | How many images may run at once, at least 1. |
 | `--repeat` | How many times a run is repeated to be sure of a cause. |
 | `--report` | The file for the report. By default, the report goes to the console. |
-| `--details` | A folder for the reports, as `cause` writes them, each with its code for a stock image. Tests that share a cause, such as a port, have one report together. |
+| `--details` | A folder for the reports, as `cause` writes them, each with its code for a stock image. A file has the name of its test, with the parameters, and a number when two tests would have the same file. Tests that share a cause, such as a port, have one report together. |
 
 A test that fails without a change is named apart, and nothing is changed around
 it. Use `cause` for it.

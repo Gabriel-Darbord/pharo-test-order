@@ -51,12 +51,13 @@ TOCauseCommand >> run [
 TOCauseCommand >> search [
 	"A run tells which tests came before, and how the test failed."
 
-	| test replayer run |
-	test := TOTest named: (self option: #test).
+	| name replayer run |
+	name := self option: #test.
 	replayer := self replayer
 		            workers: (self number: #workers ifAbsent: [ 1 ]);
 		            yourself.
-	(self option: #run ifAbsent: [ nil ]) ifNil: [ ^ TOCauseSearch test: test replayer: replayer ].
+	(self option: #run ifAbsent: [ nil ]) ifNil: [
+		^ TOCauseSearch test: ((TORecorder on: replayer) testNamed: name) replayer: replayer ].
 	run := TORun readFrom: (self existingFileAt: #run).
-	^ TOCauseSearch run: run victim: test name replayer: replayer
+	^ TOCauseSearch run: run victim: (TOTest named: name) name replayer: replayer
 ]

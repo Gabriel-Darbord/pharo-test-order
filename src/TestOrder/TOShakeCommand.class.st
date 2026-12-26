@@ -31,6 +31,25 @@ TOShakeCommand class >> specification [
 ]
 
 { #category : 'execution' }
+TOShakeCommand >> fileNamesOf: tests [
+	"Two tests can have the same name for a file, and some file systems do not tell capital letters from small ones. The number that a name then gets does not depend on what I find."
+
+	| taken |
+	taken := Set new.
+	^ tests asArray collect: [ :each |
+			  | name number |
+			  name := each nameForFile.
+			  number := 1.
+			  [ taken includes: name asLowercase ] whileTrue: [
+					  number := number + 1.
+					  name := '{1}-{2}' format: {
+							          each nameForFile.
+							          number } ].
+			  taken add: name asLowercase.
+			  name ]
+]
+
+{ #category : 'execution' }
 TOShakeCommand >> kinds [
 
 	| words unknown |
@@ -42,35 +61,49 @@ TOShakeCommand >> kinds [
 ]
 
 { #category : 'execution' }
-TOShakeCommand >> run [
+TOShakeCommand >> outputsForDetailsOf: anOrder [
+	"Answer each test with the file for its report, or nothing without the option."
 
-	| shake report |
-	shake := TOShake on: (self replayer
-			          workers: (self number: #workers ifAbsent: [ 1 ]);
-			          yourself).
+	| folder |
+	folder := self fileAt: #details ifAbsent: [ ^ #(  ) ].
+	folder isFile ifTrue: [ TOError signal: folder fullName , ' is a file, and --details needs a folder' ].
+	folder ensureCreateDirectory.
+	^ anOrder tests asArray with: (self fileNamesOf: anOrder tests) collect: [ :test :name |
+			  | output |
+			  output := TOCauseReport outputAt: folder / (name , '.md').
+			  output check.
+			  test -> output ]
+]
+
+{ #category : 'execution' }
+TOShakeCommand >> run [
+	"The tests tell which files the details can have. So I check these files as soon as the image has listed its tests, before the long work. The report is written first, so nothing that goes wrong with the details can lose it."
+
+	| replayer shake report order details |
+	replayer := self replayer
+		            workers: (self number: #workers ifAbsent: [ 1 ]);
+		            yourself.
+	shake := TOShake on: replayer.
 	shake
 		repeats: (self number: #repeat ifAbsent: [ 5 ]);
 		kinds: self kinds;
 		logTo: [ :text | self print: text ].
 	report := self outputAt: #report for: TOShakeReport.
-	shake shakePackages: (($, split: (self option: #packages)) collect: [ :each | each trimBoth ]).
-	self writeDetailsOf: shake.
+	order := (TORecorder on: replayer) orderOfPackages: (($, split: (self option: #packages)) collect: [ :each | each trimBoth ]).
+	details := self outputsForDetailsOf: order.
+	shake shake: order.
 	self writeReport: (TOShakeReport on: shake) to: report.
-	shake order tests ifEmpty: [ ^ self context exitFailure: 'The packages have no test' ].
+	self writeDetailsOf: shake to: details.
+	order tests ifEmpty: [ ^ self context exitFailure: 'The packages have no test' ].
 	shake findings ifNotEmpty: [
 		self context exitFailure: ('{1} tests fail when one thing around them changes' format: { shake foundCount }) ]
 ]
 
 { #category : 'execution' }
-TOShakeCommand >> writeDetailsOf: aShake [
+TOShakeCommand >> writeDetailsOf: aShake to: outputs [
+	"A search has a copy of the test."
 
-	| folder |
-	folder := self fileAt: #details ifAbsent: [ ^ self ].
-	folder ensureCreateDirectory.
-	aShake findings do: [ :each |
-			self
-				writeReport: (TOCauseReport on: each)
-				to: (TOCauseReport outputAt: folder / ('{1}-{2}.md' format: {
-							  each victim className.
-							  (each victim selector copyReplaceAll: ':' with: '_') })) ]
+	outputs ifEmpty: [ ^ self ].
+	aShake findings do: [ :search |
+		self writeReport: (TOCauseReport on: search) to: (outputs detect: [ :each | each key isSameTestAs: search victim ]) value ]
 ]

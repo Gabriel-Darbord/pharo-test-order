@@ -489,7 +489,7 @@ TOImageScript >> listSuite: aName tests: tests on: aStream [
 
 { #category : 'listing' }
 TOImageScript >> listTests: requestPath to: listPath [
-	"The request names packages, or patterns that choose packages, and then I answer their tests in the order in which the command line of this image runs them. Or it names suites and their tests as a report names them, and then I answer these tests in that order."
+	"The request names packages, or patterns that choose packages, and then I answer their tests in the order in which the command line of this image runs them. Or it names suites and their tests as a report names them, and then I answer these tests in that order. Or it names classes, and then I answer all the tests of each."
 
 	| request stream |
 	request := self linesIn: requestPath.
@@ -505,9 +505,12 @@ TOImageScript >> listTests: requestPath to: listPath [
 					'vm'.
 					Smalltalk vm version lines last }
 			on: stream.
-		(request anySatisfy: [ :each | each first = 'suite' ])
-			ifTrue: [ (self suitesIn: request) do: [ :each | self listNamedTests: each on: stream ] ]
-			ifFalse: [ self listPackages: request on: stream ].
+		(self fieldsOf: 'class' in: request)
+			ifNotEmpty: [ :names | names do: [ :each | self listTestsOfClass: each on: stream ] ]
+			ifEmpty: [
+					(request anySatisfy: [ :each | each first = 'suite' ])
+						ifTrue: [ (self suitesIn: request) do: [ :each | self listNamedTests: each on: stream ] ]
+						ifFalse: [ self listPackages: request on: stream ] ].
 		self write: #( 'done' ) on: stream ]
 		on: Error
 		do: [ :error |
@@ -519,6 +522,21 @@ TOImageScript >> listTests: requestPath to: listPath [
 									 (self textOf: error) }) }
 					on: stream ].
 	stream close
+]
+
+{ #category : 'listing' }
+TOImageScript >> listTestsOfClass: aName on: aStream [
+	"Another class of the package can build these tests too."
+
+	self
+		write: {
+				'suite'.
+				aName }
+		on: aStream.
+	Smalltalk globals at: aName asSymbol ifPresent: [ :class |
+			(self placesInPackage: class package name)
+				select: [ :each | each second = aName ]
+				thenDo: [ :each | self write: { 'test' } , each on: aStream ] ]
 ]
 
 { #category : 'lines' }

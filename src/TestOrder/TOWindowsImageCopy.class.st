@@ -35,7 +35,7 @@ TOWindowsImageCopy >> quoted: aString [
 
 { #category : 'private' }
 TOWindowsImageCopy >> shellScript [
-	"The working directory of the script stays out of the folder, or the folder could not be deleted. PharoConsole.exe is the virtual machine that writes on the standard output. The property Handle is read because PowerShell forgets the exit code without it."
+	"The working directory of the script stays out of the folder, or the folder could not be deleted. PharoConsole.exe is the virtual machine that writes on the standard output. Start-Process of PowerShell reads its paths as patterns, and finds no folder that has square brackets in its name. So I start the process as .NET does, and copy what it writes. A program that the image started can hold these streams longer than the image runs, so I wait only some seconds for their end."
 
 	^ '$ErrorActionPreference = ''Stop''
 $code = 1
@@ -51,37 +51,42 @@ try {
 	$env:APPDATA = "$folder\home"
 	$env:TEMP = "$folder\tmp"
 	$env:TMP = "$folder\tmp"
-	[void](New-Item -ItemType File "$folder\input.txt")
-	$start = @{
-		FilePath = $vm
-		ArgumentList = ''--headless copy.image st --no-source script.st''
-		WorkingDirectory = $folder
-		RedirectStandardInput = "$folder\input.txt"
-		RedirectStandardOutput = "$folder\output.txt"
-		RedirectStandardError = "$folder\error.txt"
-	}
-	$process = Start-Process @start -NoNewWindow -PassThru
-	[void]$process.Handle
-	Set-Content -LiteralPath "$folder\pid" $process.Id
+	$start = New-Object Diagnostics.ProcessStartInfo $vm, ''--headless copy.image st --no-source script.st''
+	$start.WorkingDirectory = $folder
+	$start.UseShellExecute = $false
+	$start.RedirectStandardInput = $true
+	$start.RedirectStandardOutput = $true
+	$start.RedirectStandardError = $true
+	$process = [Diagnostics.Process]::Start($start)
+	$process.StandardInput.Close()
+	$output = [IO.File]::Create("$folder\output.txt")
+	$errors = [IO.File]::Create("$folder\error.txt")
+	[Threading.Tasks.Task[]]$copies = @(
+		$process.StandardOutput.BaseStream.CopyToAsync($output)
+		$process.StandardError.BaseStream.CopyToAsync($errors)
+	)
+	[IO.File]::WriteAllText("$folder\pid", $process.Id)
 	$clock = [Diagnostics.Stopwatch]::StartNew()
 	while (-not $process.WaitForExit(20)) {
 		$late = $clock.Elapsed.TotalSeconds -ge [int]$limit
-		if ($late) { [void](New-Item -Force -ItemType File "$folder\timeout") }
+		if ($late) { [IO.File]::WriteAllText("$folder\timeout", '''') }
 		if ($late -or (Test-Path -LiteralPath "$folder\stop")) {
 			try { $process.Kill() } catch { }
 			[void]$process.WaitForExit(10000)
 		}
 	}
 	$code = $process.ExitCode
-	$process.Dispose()
+	[void][Threading.Tasks.Task]::WaitAll($copies, 5000)
+	$errors.Close()
 	$text = [IO.File]::ReadAllBytes("$folder\error.txt")
-	$file = [IO.File]::Open("$folder\output.txt", ''Append'')
-	$file.Write($text, 0, $text.Length)
-	$file.Close()
+	$output.Write($text, 0, $text.Length)
+	$output.Close()
+	$process.Dispose()
 } catch {
+	if ($output) { $output.Close() }
 	[IO.File]::WriteAllText("$folder\output.txt", "$_")
 }
-Set-Content -LiteralPath "$folder\exit.tmp" $code
+[IO.File]::WriteAllText("$folder\exit.tmp", $code)
 Move-Item -LiteralPath "$folder\exit.tmp" "$folder\exit"
 '
 ]

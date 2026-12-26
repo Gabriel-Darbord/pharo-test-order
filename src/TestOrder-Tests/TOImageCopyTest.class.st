@@ -23,7 +23,7 @@ TOImageCopyTest class >> resources [
 TOImageCopyTest >> setUp [
 
 	super setUp.
-	parent := FileLocator temp asFileReference / ('it''s a cop{1} {2}' format: {
+	parent := FileLocator temp asFileReference / ('it''s a [cop{1}] {2}' format: {
 			           (Character codePoint: 233).
 			           (UUID new asString first: 8) }).
 	parent ensureCreateDirectory.
