@@ -29,7 +29,7 @@ TOJob class >> tests: someTests changes: someChanges [
 	^ self new setTests: someTests changes: someChanges
 ]
 
-{ #category : 'accessing' }
+{ #category : 'running' }
 TOJob >> beBroken [
 
 	isBroken := true

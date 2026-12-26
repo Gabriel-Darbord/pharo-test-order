@@ -118,6 +118,9 @@ kinds stay, for these reasons:
 - `TOWatch` does not define the texts that `TOChange` asks for, because it only
   watches and is never in a report. The reports have `writeTitle`, `writeAnswer` and
   `writeRun` without a method above them, because only their own `writeOn:` sends them.
+- `TOSight>>temporaryNames` is said to change a collection while it goes through it. It only
+  reads it twice. `defaultTimeLimit` and `secondLine` are in the protocol that fits their
+  use, and not in the one that Pharo proposes.
 - `BaselineOfTestOrder` is not referenced, and `specification` is on the
   subcommands of `TOCommand` only.
 

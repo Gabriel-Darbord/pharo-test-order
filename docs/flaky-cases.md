@@ -87,6 +87,9 @@ time.
 
 The time depends on what the tests ask for, and less on their number: a test that
 never asks for the clock, a file or the network needs no copy of its own.
+With two copies at a time, the 80 tests of ZTimestamp took 7 minutes and a half in place
+of 12, with the same answers. For one test, `cause` took between one and five minutes, as
+in the table of the ten cases.
 
 Each of the 145 named tests was then judged by hand, from its code and the place that the
 report gives:
