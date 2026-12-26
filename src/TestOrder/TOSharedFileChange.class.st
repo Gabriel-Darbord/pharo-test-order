@@ -17,19 +17,23 @@ Class {
 TOSharedFileChange class >> candidatesFrom: aSight [
 	"For each name that is always the same: what another run left there, and what another run takes away. One step for each place in the code is enough."
 
-	^ aSight temporaryNames flatCollect: [ :name |
-		  | found places |
-		  found := aSight stepsOnTemporaryName: name.
-		  places := (found groupedBy: [ :each | each places ]) values collect: [ :each | each first ].
-		  places := (places select: [ :each | each number > found first number ]) sorted: [ :a :b | a number < b number ].
-		  { (self
-			   value: ((found detect: [ :each | each isWriting ]) isMakingFolder
-					    ifTrue: [ 'fill' ]
-					    ifFalse: [ 'write' ])
-			   source: 'time'
-			   steps: found first key
-			   names: { name }) } , ((places first: (12 min: places size)) collect: [ :each |
-				   self value: 'remove' source: 'time' steps: each key names: { name } ]) ]
+	^ aSight temporaryNames flatCollect: [ :temporaryName |
+			  | found places |
+			  found := aSight stepsOnTemporaryName: temporaryName.
+			  places := (found groupedBy: [ :each | each places ]) values collect: [ :each | each first ].
+			  places := (places select: [ :each | each number > found first number ]) sorted: [ :a :b | a number < b number ].
+			  { (self
+				   value: ((found detect: [ :each | each isWriting ]) isMakingFolder
+						    ifTrue: [ 'fill' ]
+						    ifFalse: [ 'write' ])
+				   source: 'time'
+				   steps: found first key
+				   names: { temporaryName }) } , ((places first: (12 min: places size)) collect: [ :each |
+					   self
+						   value: 'remove'
+						   source: 'time'
+						   steps: each key
+						   names: { temporaryName } ]) ]
 ]
 
 { #category : 'accessing' }

@@ -25,7 +25,7 @@ that it runs. The word in the first column is the one for `--without`.
 | `date` | The test runs on another day, or at another time of the day. | It does, one day. | The same. |
 | `zone` | The local time zone is another one. | The computer is in another country, or uses UTC. | The same. |
 | `folder` | A folder lists its files in another order. | Each file system has its own order. | Nothing. |
-| `variable` | An environment variable is not set. | Another computer or another user does not have it. | Other code that reads the variable in this time does not find it either. |
+| `variable` | An environment variable is not set. | Another computer or another user does not have it. | Code outside of the test that reads the variable in this time does not find it either. A test that sets the variable itself finds what it set. |
 | `seed` | A generator of random numbers without a seed gets a fixed one. | The seed comes from the clock. | Nothing. |
 | `pause` | A wait takes 0.3 or 2.5 seconds longer. | The computer is busy, or a long run of the garbage collector stops the image. | Each time limit that runs in this time comes to its end. |
 

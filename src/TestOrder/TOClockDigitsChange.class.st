@@ -49,9 +49,7 @@ TOClockDigitsChange >> canExplain: aResult [
 TOClockDigitsChange >> control [
 	"No clock counts whole seconds only. So a test that fails because two looks give the same second depends on my work, and not on the zeros. A clock with shorter steps exists, and then two equal looks are an answer too."
 
-	^ value = '6'
-		  ifTrue: [ self withValue: '6 142857' ]
-		  ifFalse: [ nil ]
+	^ value = '6' ifTrue: [ self withValue: '6 142857' ]
 ]
 
 { #category : 'describing' }
