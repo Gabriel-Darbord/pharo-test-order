@@ -47,7 +47,9 @@ TOCauseReport >> answerFor: aCause [
 			  aCause change title.
 			  aCause change description.
 			  aCause tally.
-			  search baseline }
+			  (aCause control isNil & aCause comparison isNotNil
+				   ifTrue: [ aCause comparison ]
+				   ifFalse: [ search baseline ]) }
 ]
 
 { #category : 'writing' }
@@ -110,6 +112,15 @@ TOCauseReport >> textOfBroken: changes [
 ]
 
 { #category : 'writing' }
+TOCauseReport >> textOfComparison: aCause [
+	"The baseline has fewer runs than the comparison."
+
+	^ 'In as many runs {1}, the test {2}' format: {
+			  (aCause control ifNil: [ 'without a change' ] ifNotNil: [ 'with the other change' ]).
+			  aCause comparison }
+]
+
+{ #category : 'writing' }
 TOCauseReport >> textOfTrial: aTrial [
 
 	^ String streamContents: [ :text |
@@ -126,6 +137,19 @@ TOCauseReport >> textOfTrial: aTrial [
 			  aTrial others ifNotEmpty: [ :others |
 					  text << '. Some of them led to another failure: '.
 					  others do: [ :each | text << (self textOf: each) ] separatedBy: [ text << '; ' ] ] ]
+]
+
+{ #category : 'writing' }
+TOCauseReport >> textOfUnstable: aCause [
+
+	| text |
+	text := '{1} The test {2}' format: {
+			        aCause change description.
+			        aCause tally }.
+	^ aCause comparison ifNil: [ text ] ifNotNil: [
+			  '{1}. {2}' format: {
+					  text.
+					  (self textOfComparison: aCause) } ]
 ]
 
 { #category : 'writing' }
@@ -166,6 +190,7 @@ TOCauseReport >> writeCause: aCause [
 			self item: ('To compare: {1} The test {2}' format: {
 						 control description.
 						 aCause controlTally }) ].
+	aCause comparison ifNotNil: [ self item: 'To exclude chance: ' , (self textOfComparison: aCause) ].
 	self item: ('{1} of the {2} changes of this kind that were tried gave this result' format: {
 				 aCause hits.
 				 aCause tried }).
@@ -216,11 +241,12 @@ TOCauseReport >> writeOn: aStream [
 
 { #category : 'writing' }
 TOCauseReport >> writePlacesOf: aCause [
-	"Each place starts at the statement of the test and goes down to the method where the change acts."
+	"Each place starts at the statement of the test and goes down to the method where the change acts. The code of a resource runs before the test, so a place in it starts there: see TOChangeScript>>framesOfStepFrom:in:."
 
 	aCause places ifEmpty: [ ^ self ].
 	stream lf.
-	self line: '**Where.** The change acts here, from the statement of the test down to the innermost call:'.
+	self line:
+		'**Where.** The change acts here, from the statement of the test, or of a resource that it uses, down to the innermost call:'.
 	aCause places do: [ :each |
 			stream lf.
 			(self shortenedPlace: each) do: [ :text | self item: text ] ]
@@ -285,13 +311,12 @@ TOCauseReport >> writeTrials [
 
 { #category : 'writing' }
 TOCauseReport >> writeUnstable [
+	"A cause that chance can explain too is one of them: see TOCauseSearch>>isMoreThanChance:."
 
 	search unstable ifEmpty: [ ^ self ].
 	self section: 'Changes that do not decide each time'.
-	self line: 'With these, the test ended in another way at least once, but not each time:'.
+	self line:
+		'With these, the test ended in another way at least once. But it did not do so each time, or it fails so often without them that this can be by chance:'.
 	stream lf.
-	search unstable do: [ :each |
-			self item: ('{1} The test {2}' format: {
-						 each change description.
-						 each tally }) ]
+	search unstable do: [ :each | self item: (self textOfUnstable: each) ]
 ]

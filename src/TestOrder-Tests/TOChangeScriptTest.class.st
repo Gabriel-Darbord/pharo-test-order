@@ -137,6 +137,32 @@ TOChangeScriptTest >> testSnippetOfEachKindCompiles [
 ]
 
 { #category : 'tests' }
+TOChangeScriptTest >> testStepInAResource [
+	"A resource is made ready before the test. The methods below its own are those of SUnit and of the program that runs the tests, and tell nothing about it."
+
+	| context |
+	context := nil.
+	{
+		(TestSuite new -> (TestSuite >> #setUp)).
+		(TOPlantedImage -> (TestResource class >> #makeAvailable)).
+		(TOPlantedImage new -> (TOPlantedImage >> #setUp)).
+		(TOPlantedImage new -> (TOPlantedImage >> #copyImage)) } do: [ :each |
+			context := Context
+				           sender: context
+				           receiver: each key
+				           method: each value
+				           arguments: #(  ) ].
+	self
+		assert: ((TOChangeScript new framesOfStepFrom: context in: {
+					  (#source -> 'time').
+					  (#home -> nil).
+					  (#others -> #(  )) } asDictionary) collect: [ :each | each first ])
+		equals: {
+				(TOPlantedImage >> #copyImage).
+				(TOPlantedImage >> #setUp) }
+]
+
+{ #category : 'tests' }
 TOChangeScriptTest >> testStepsOfAChange [
 
 	| script |

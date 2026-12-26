@@ -3,7 +3,7 @@ I am a change that decides how a test ends, with all that was counted to be sure
 
 	aCauseSearch causes first change description
 
-`change` is as small as the search could make it. `tally` has the runs with it, and `controlTally` those with its control. `places` tells the code where it acts, and `snippetTally` how often the code for a stock image did the same.
+`change` is as small as the search could make it. `tally` has the runs with it, and `controlTally` those with its control. When the test fails now and then without a change too, `comparison` has as many runs without the change as `tally` has with it. `places` tells the code where it acts, and `snippetTally` how often the code for a stock image did the same.
 "
 Class {
 	#name : 'TOCause',
@@ -19,7 +19,8 @@ Class {
 		'control',
 		'controlTally',
 		'passing',
-		'passingTally'
+		'passingTally',
+		'comparison'
 	],
 	#category : 'TestOrder-Causes',
 	#package : 'TestOrder',
@@ -37,6 +38,19 @@ TOCause >> change [
 	"Answer the smallest change that decides: see TOChange."
 
 	^ change
+]
+
+{ #category : 'accessing' }
+TOCause >> comparison [
+	"Answer the verdicts of the runs with the control, or without a change when there is no control. There are as many as in my tally, to exclude chance. Answer nil when chance was no question: see TOCauseSearch>>isMoreThanChance:."
+
+	^ comparison
+]
+
+{ #category : 'accessing' }
+TOCause >> comparison: anObject [
+
+	comparison := anObject
 ]
 
 { #category : 'accessing' }

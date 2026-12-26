@@ -114,6 +114,20 @@ TOCauseSearch >> changeClasses: aCollection [
 ]
 
 { #category : 'searching' }
+TOCauseSearch >> compare: aCause [
+	"Run the test with the change and without it, or with its control when it has one, until the numbers tell: see isMoreThanChance:. When the test ends in another way too seldom, I give up after 300 runs of each side."
+
+	| others |
+	others := aCause control ifNil: [ #(  ) ] ifNotNil: [ :control | { control } ].
+	aCause comparison: ((aCause controlTally ifNil: [ baseline ]) withVerdictsExpecting: aCause result).
+	[
+		(self otherEndsIn: aCause tally than: aCause) = 0 and: [
+			aCause comparison size < 300 and: [ (self otherEndsIn: aCause comparison than: aCause) < 10 ] ] ] whileTrue: [
+			aCause tally: aCause tally , (self tallyUnder: { aCause change } expecting: aCause result).
+			aCause comparison: aCause comparison , (self tallyUnder: others expecting: aCause result) ]
+]
+
+{ #category : 'searching' }
 TOCauseSearch >> confirm: changes sight: aSight [
 	"These changes made the test fail in a quick look at many tests: see TOShake. When none of them decides, the test failed by chance while something else changed too, such as the order of a set. So I try all kinds then, and also when the test failed without a change."
 
@@ -171,7 +185,7 @@ TOCauseSearch >> examine: hits of: aTrial [
 					(self isExplainedByControlOf: cause)
 						ifTrue: [ aTrial disturbing add: hit key ]
 						ifFalse: [
-								(self isSure: cause)
+								((self isSure: cause) and: [ self isMoreThanChance: cause ])
 									ifTrue: [
 											cause := self turned: cause of: aTrial.
 											self finish: cause.
@@ -291,14 +305,16 @@ TOCauseSearch >> is: aVerdict like: aResult [
 
 { #category : 'searching' }
 TOCauseSearch >> isAnsweredBy: aSearch sight: aSight [
-	"Answer whether the causes of another test hold for mine too. That search is certain about them, so a few runs are enough here: my test must fail each time with the change, and pass with its control."
+	"Answer whether the causes of another test hold for mine too. That search is certain about them, so a few runs are enough here: my test must fail each time with the change, and pass each time with its control, or without a change when it has none."
 
 	sight := aSight.
 	sight needsOneImage ifTrue: [ replayer workers: 1 ].
 	^ aSearch causes allSatisfy: [ :cause |
 			  ((self verdictsUnder: (Array new: 2 withAll: { cause change }) expecting: nil) allSatisfy: [ :each |
 				   each isReproduction and: [ each result exceptionName = cause result exceptionName ] ]) and: [
-				  cause change control isNil or: [ (self verdictsUnder: { { cause change control } } expecting: nil) first isPass ] ] ]
+					  (self
+						   verdictsUnder: (Array new: 2 withAll: (cause change control ifNil: [ #(  ) ] ifNotNil: [ :control | { control } ]))
+						   expecting: nil) allSatisfy: [ :each | each isPass ] ] ]
 ]
 
 { #category : 'testing' }
@@ -325,7 +341,7 @@ TOCauseSearch >> isExplained: aResult [
 
 { #category : 'searching' }
 TOCauseSearch >> isExplainedByControlOf: aCause [
-	"One run of the control is enough to refuse a cause. To keep one, the control must not even fail now and then, when the test passes each time without a change."
+	"One run of the control is enough to refuse a cause, when the test passes each time without a change. When it fails now and then without one, it does so with the control too. Then only a control that never lets it pass refuses the cause here, and isMoreThanChance: compares the two."
 
 	| control tally same |
 	control := aCause change control ifNil: [ ^ false ].
@@ -338,9 +354,10 @@ TOCauseSearch >> isExplainedByControlOf: aCause [
 	self log: ('	with its control, the test {1}: {2}' format: {
 				 tally.
 				 control description }).
-	^ same > (baseline isAlwaysPass
-		   ifTrue: [ 0 ]
-		   ifFalse: [ repeats // 2 ])
+	baseline isAlwaysPass ifTrue: [ ^ same > 0 ].
+	^ self failsAlways
+		  ifTrue: [ same > (repeats // 2) ]
+		  ifFalse: [ same = repeats ]
 ]
 
 { #category : 'testing' }
@@ -356,6 +373,18 @@ TOCauseSearch >> isHit: aVerdict [
 	^ self failsAlways
 		  ifTrue: [ aVerdict isPass ]
 		  ifFalse: [ aVerdict isReproduction ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isMoreThanChance: aCause [
+	"A test that fails now and then without a change can fail in all the runs with one by chance: when it fails 9 of 10 times, ten failures in a row are common. So I compare as many runs with the change as without it, and one other end with the change refuses it. When the change does nothing, each other end comes as easily on the one side as on the other. So ten of them, all on the side without the change, come by chance once in a thousand times."
+
+	(baseline isAlwaysPass or: [ self failsAlways ]) ifTrue: [ ^ true ].
+	self compare: aCause.
+	self log: ('	to exclude chance: with it, the test {1}; without it, the test {2}' format: {
+				 aCause tally.
+				 aCause comparison }).
+	^ (self otherEndsIn: aCause tally than: aCause) = 0 and: [ (self otherEndsIn: aCause comparison than: aCause) >= 10 ]
 ]
 
 { #category : 'searching' }
@@ -401,6 +430,13 @@ TOCauseSearch >> order [
 	"Answer the tests that run. The last one is the victim."
 
 	^ order
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> otherEndsIn: aTally than: aCause [
+	"Answer how many of these runs did not end as with the cause."
+
+	^ aTally verdicts count: [ :each | (self is: each like: aCause result) not ]
 ]
 
 { #category : 'running' }

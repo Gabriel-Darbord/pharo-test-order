@@ -21,6 +21,13 @@ TOTally class >> of: anOrder verdicts: aCollection [
 	^ self new setOrder: anOrder verdicts: aCollection
 ]
 
+{ #category : 'copying' }
+TOTally >> , aTally [
+	"Answer the runs of both, which are of the same order."
+
+	^ self class of: order verdicts: verdicts , aTally verdicts
+]
+
 { #category : 'accessing' }
 TOTally >> countOf: aKind [
 

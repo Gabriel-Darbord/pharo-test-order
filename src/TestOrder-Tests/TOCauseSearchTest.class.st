@@ -40,6 +40,13 @@ TOCauseSearchTest >> has: aKind in: changes [
 ]
 
 { #category : 'private' }
+TOCauseSearchTest >> portSteps [
+	"The change of a port has no control."
+
+	^ #( #( 'port' '1' '4000' 'A>>#listen 1 1' ) )
+]
+
+{ #category : 'private' }
 TOCauseSearchTest >> searchSteps: fields rule: aBlock [
 	"The rule gets only the changes, because there is only one test."
 
@@ -78,6 +85,42 @@ TOCauseSearchTest >> testBroken [
 	search := self searchSteps: #(  ) rule: [ :changes | #broke ].
 	self assert: search status equals: #broken.
 	self assertEmpty: search trials
+]
+
+{ #category : 'tests' }
+TOCauseSearchTest >> testCauseOfATestThatFailsOften [
+	"The test fails 7 of 10 times without a change, and each time with the right one. That is found, with as many runs without it as with it."
+
+	| random search cause others |
+	random := Random seed: 7.
+	search := self searchSteps: self portSteps rule: [ :changes |
+			          ((self has: 'port' in: changes) or: [ (random nextInteger: 10) <= 7 ])
+				          ifTrue: [ #failed ]
+				          ifFalse: [ #passed ] ].
+	self assert: search isFound.
+	cause := search causes first.
+	self assert: cause change kind equals: 'port'.
+	self assert: cause tally isAlwaysReproduction.
+	self assert: cause comparison size equals: cause tally size.
+	others := cause comparison countOf: #passes.
+	self assert: others >= 10.
+	self
+		assertCollection: (TOCauseReport on: search) contents lines
+		includesAll: { ('- To exclude chance: In as many runs without a change, the test ' , cause comparison printString) }
+]
+
+{ #category : 'tests' }
+TOCauseSearchTest >> testChanceIsNoCause [
+	"The test fails 9 of 10 times, whatever changes. Several failures in a row are common then, and more so with only three runs."
+
+	1 to: 30 do: [ :seed |
+			| random search |
+			random := Random seed: seed.
+			search := self searchSteps: self clockSteps rule: [ :changes |
+					          (random nextInteger: 10) = 1
+						          ifTrue: [ #passed ]
+						          ifFalse: [ #failed ] ].
+			search failsAlways ifFalse: [ self assertEmpty: search causes ] ]
 ]
 
 { #category : 'tests' }
@@ -252,6 +295,24 @@ TOCauseSearchTest >> testOnlyWhatIsSeenIsChanged [
 	| search |
 	search := self searchSteps: #( #( 'port' '1' '4000' 'A>>#listen 1 1' ) ) rule: [ :changes | #passed ].
 	self assert: (search trials collect: [ :each | each changeClass ] as: Array) equals: { TOPortChange }
+]
+
+{ #category : 'tests' }
+TOCauseSearchTest >> testTestThatPassesTooSeldom [
+	"It passes once in 40 runs without a change. The change can be the cause, but 300 runs cannot tell this from chance."
+
+	| count search |
+	count := 0.
+	search := self searchSteps: self portSteps rule: [ :changes |
+			          ((self has: 'port' in: changes) or: [
+				           (changes anySatisfy: [ :each | each kind = 'watch' ]) or: [ (count := count + 1) \\ 40 ~= 1 ] ])
+				          ifTrue: [ #failed ]
+				          ifFalse: [ #passed ] ].
+	self assert: search status equals: #notFound.
+	self assert: search unstable size equals: 1.
+	self assert: search unstable first comparison size equals: 300.
+	self assert: ((TOCauseReport on: search) contents includesSubstring:
+			 'failed in the same way 300 of 300 times. In as many runs without a change, the test failed in the same way 292 of 300 times')
 ]
 
 { #category : 'tests' }

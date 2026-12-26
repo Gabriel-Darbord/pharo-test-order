@@ -231,22 +231,25 @@ TOChangeScript >> cutNetwork: aRecord during: aBlock [
 
 { #category : 'steps' }
 TOChangeScript >> framesOfStepFrom: aContext in: aRecord [
-	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. A generator of random numbers that takes its seed from the clock is a matter of `random` only: with a clock that is changed, it could give the same numbers each time. My own methods are among the callers when the test handles an error that I signaled, and then goes on. I keep no context, because they go on."
+	"Answer the methods that led to the step, the innermost first, each with the code and the position in it. Answer none when it is not the test that makes the step: this script or SUnit does, or a process that was there before. A generator of random numbers that takes its seed from the clock is a matter of `random` only: with a clock that is changed, it could give the same numbers each time. My own methods are among the callers when the test handles an error that I signaled, and then goes on. A resource is made ready before the test, and then the methods below its own tell nothing about it. I keep no context, because they go on."
 
-	| frames context isOfTest isSeed |
+	| frames context isOfTest isSeed resourceSize |
 	frames := OrderedCollection new.
 	isOfTest := false.
 	isSeed := false.
+	resourceSize := nil.
 	context := aContext.
 	[ context isNil or: [ self isBelowTheTest: context ] ] whileFalse: [
 			(context receiver isKindOf: TestAsserter) ifTrue: [ isOfTest := true ].
 			(context receiver isKindOf: Random) ifTrue: [ isSeed := (aRecord at: #source) ~= 'random' ].
+			(resourceSize isNil and: [ self isBelowTheResource: context ]) ifTrue: [ resourceSize := frames size ].
 			context homeMethod == (aRecord at: #home) ifFalse: [
 					frames add: {
 							context homeMethod.
 							context method.
 							context executedPC } ].
 			context := context sender ].
+	(context isNil and: [ resourceSize isNil not ]) ifTrue: [ frames := frames first: resourceSize ].
 	^ (isSeed not and: [ isOfTest or: [ context isNil and: [ ((aRecord at: #others) includes: Processor activeProcess) not ] ] ])
 		  ifTrue: [ frames asArray ]
 		  ifFalse: [ #(  ) ]
@@ -262,6 +265,13 @@ TOChangeScript >> hideVariable: aRecord during: aBlock [
 	value := environment at: name ifAbsent: [ nil ].
 	value ifNotNil: [ environment removeKey: name ].
 	aBlock ensure: [ value ifNotNil: [ environment at: name put: value ] ]
+]
+
+{ #category : 'steps' }
+TOChangeScript >> isBelowTheResource: aContext [
+	"SUnit makes a resource ready here, and clears it."
+
+	^ aContext homeMethod methodClass == TestResource class and: [ #( #makeAvailable #reset ) includes: aContext homeMethod selector ]
 ]
 
 { #category : 'steps' }

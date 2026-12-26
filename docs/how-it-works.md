@@ -261,8 +261,19 @@ stays at each step.
 - The test is replayed several times with the change. It must end in the same
   way each time.
 - It is replayed with the control of the change, when it has one. It must
-  *not* end in this way.
-- The snippet for a stock image is run several times too.
+  *not* end in this way, or not each time when the test also fails now and then
+  without a change.
+- When the test fails now and then without a change too, this can still be by
+  chance: a test that fails 9 of 10 times often fails ten times in a row. So the
+  test is replayed more, as many times with the change as without it. Where the
+  change has a control, the control takes the place of "without it". With the
+  change, the test must never end in another way. On the other side, it must do so
+  ten times. A change that does nothing gets this result once in a thousand
+  times. For a test that fails half of the time this takes about 20 runs more, and
+  for one that fails 9 of 10 times about 200. After 300 runs of each side the search
+  gives up, and the report says so.
+- The snippet for a stock image is run several times too. The report says how often
+  the test ended in this way with it.
 - When the test always fails without a change, and one change makes it pass, the
   search also looks for a change of the same kind that makes it fail each time.
 
@@ -273,7 +284,8 @@ the end of the test.
 ### Where the change acts
 
 The report shows the place of the step: the statement of the test, and the calls
-from there down to the innermost one.
+from there down to the innermost one. When a resource of the test makes the step,
+before the test runs, the place starts in the code of the resource.
 
 ### Many tests
 
@@ -289,7 +301,7 @@ copy at a time.
 Many tests can share one cause, such as the port of a server that a whole class
 starts. So only the first test that fails under a change gets the whole search. When other
 tests of its class fail under the same change, they run alone a few times, with this
-change and with its control, and the report names them next to the first one. For
+change and with its control, or without a change when it has none, and the report names them next to the first one. For
 a port, the network and an environment variable, tests of other classes count too. A test that does not fail each time then gets a search of its own.
 `TOShake>>#searchesEach:` gives each test its own search.
 
