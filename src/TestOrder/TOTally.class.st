@@ -59,6 +59,12 @@ TOTally >> isAlwaysReproduction [
 ]
 
 { #category : 'testing' }
+TOTally >> isNeverPass [
+
+	^ verdicts noneSatisfy: [ :each | each isPass ]
+]
+
+{ #category : 'testing' }
 TOTally >> isNeverReproduction [
 
 	^ verdicts noneSatisfy: [ :each | each isReproduction ]

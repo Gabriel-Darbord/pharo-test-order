@@ -46,7 +46,7 @@ TOReplayer >> answersTo: requestLines sending: aSelector [
 	^ [
 		  | answers |
 		  copy
-			  start: ((TOScriptWriter on: TOImageScript) sourceSending: aSelector arguments: #( 'request.txt' 'answers.txt' ))
+			  start: ((TOScriptWriter on: TOChangeScript) sourceSending: aSelector arguments: #( 'request.txt' 'answers.txt' ))
 			  files: { ('request.txt' -> [ :stream | requestLines do: [ :each | script write: each on: stream ] ]) }
 			  limit: limit.
 		  copy waitUntilFinished.
@@ -162,26 +162,8 @@ TOReplayer >> logOf: aPlan in: aCopy [
 
 { #category : 'running' }
 TOReplayer >> logOfSnippet: aSnippet [
-	"Run the code of the snippet in a copy, as it is. The log tells about its last test only."
 
-	| copy victim |
-	copy := self newCopy.
-	victim := {
-		          aSnippet order size.
-		          aSnippet victim className.
-		          aSnippet victim selector asString }.
-	^ [
-		  copy
-			  start: ((TOScriptWriter on: TOImageScript) sourceSending: #runSnippet:victim:log: arguments: {
-						   'snippet.st'.
-						   victim.
-						   'log.txt' })
-			  files: { ('snippet.st' -> [ :stream | stream << aSnippet source ]) }
-			  limit: limit.
-		  copy waitUntilFinished.
-		  self readLogOf: aSnippet order in: copy ] ensure: [
-			  self discard: copy.
-			  self deleteEmptyFolder ]
+	^ self logOf: aSnippet
 ]
 
 { #category : 'running' }
@@ -260,11 +242,7 @@ TOReplayer >> start: aPlan [
 
 	| copy |
 	copy := self newCopy.
-	[
-		copy
-			start: ((TOScriptWriter on: TOImageScript) sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' ))
-			files: { ('plan.txt' -> [ :stream | aPlan writeOn: stream ]) }
-			limit: limit ] ifCurtailed: [ self discard: copy ].
+	[ aPlan start: copy limit: limit ] ifCurtailed: [ self discard: copy ].
 	^ copy
 ]
 
@@ -273,6 +251,13 @@ TOReplayer >> textsOfFailures: requestLines [
 	"Answer the lines that TOImageScript>>writeTextsOfFailures:to: writes."
 
 	^ self answersTo: requestLines sending: #writeTextsOfFailures:to:
+]
+
+{ #category : 'running' }
+TOReplayer >> textsOfSteps: requestLines [
+	"Answer the lines that TOChangeScript>>writeTextsOfSteps:to: writes."
+
+	^ (self answersTo: requestLines sending: #writeTextsOfSteps:to:) select: [ :each | each first = 'texts' ]
 ]
 
 { #category : 'accessing' }

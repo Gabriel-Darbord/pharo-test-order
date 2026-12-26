@@ -8,7 +8,7 @@ I am a fresh copy of an image and its changes file, in a folder of its own, that
 
 The image that I copy is only read. The home folder and the folder for temporary files of the copy are in its folder too, so that its settings and its files are not the ones of the user, and so that two copies do not meet.
 
-A shell script makes the copy, starts the virtual machine and stops it at the time limit, so the limit holds even when the image that started me is gone. I work on macOS and Linux.
+A shell script makes the copy, starts the virtual machine and stops it at the time limit, so the limit holds even when the image that started me is gone. My two subclasses write it: one for macOS and Linux, one for Windows. `in:image:vm:` takes the one for the system that runs.
 
 `start:limit:` refuses a folder that is already there, and `delete` removes my folder only when I made it.
 "
@@ -26,12 +26,33 @@ Class {
 	#tag : 'Replay'
 }
 
+{ #category : 'private' }
+TOImageCopy class >> classForThisSystem [
+
+	^ TOWindows isActive
+		  ifTrue: [ TOWindowsImageCopy ]
+		  ifFalse: [ TOUnixImageCopy ]
+]
+
 { #category : 'instance creation' }
 TOImageCopy class >> in: aFolder image: anImageFile vm: aVmFile [
 
-	^ self new
+	^ self classForThisSystem new
 		  setFolder: aFolder image: anImageFile vm: aVmFile;
 		  yourself
+]
+
+{ #category : 'private' }
+TOImageCopy >> associationsForLimit: seconds [
+	"Answer the variables that my script begins with."
+
+	^ {
+		  ('folder' -> folder fullName).
+		  ('image' -> imageFile fullName).
+		  ('changes' -> (imageFile withoutExtension fullName , '.changes')).
+		  ('origin' -> imageFile parent fullName).
+		  ('vm' -> vmFile fullName).
+		  ('limit' -> seconds asInteger asString) }
 ]
 
 { #category : 'accessing' }
@@ -98,9 +119,9 @@ TOImageCopy >> pause [
 
 { #category : 'private' }
 TOImageCopy >> quoted: aString [
-	"The shell reads what is between two quotes as it is, so only a quote needs care."
+	"Answer the text as the shell of this system reads it."
 
-	^ '''{1}''' format: { (aString copyReplaceAll: '''' with: '''\''''') }
+	^ self subclassResponsibility
 ]
 
 { #category : 'initialization' }
@@ -113,29 +134,9 @@ TOImageCopy >> setFolder: aFolder image: anImageFile vm: aVmFile [
 
 { #category : 'private' }
 TOImageCopy >> shellScript [
-	"cp shares the blocks of the files where the file system can. The part between parentheses is the clock: it only stops the process that this script started, and ends with it."
+	"Answer the source of the script that runs outside of Pharo: it makes the copy, runs it, and stops it at the limit."
 
-	^ 'cd "$folder" || exit 1
-copy() {
-	cp -c "$1" "$2" 2> /dev/null || cp --reflink=auto "$1" "$2" 2> /dev/null || cp "$1" "$2"
-}
-copy "$image" copy.image
-copy "$changes" copy.changes
-chmod u+w copy.image copy.changes
-for each in "$origin"/*.sources; do [ -e "$each" ] && ln -s "$each" .; done
-[ -e "$origin/pharo.version" ] && cp "$origin/pharo.version" .
-HOME="$PWD/home" TMPDIR="$PWD/tmp" "$vm" --headless copy.image st --no-source script.st > output.txt 2>&1 < /dev/null &
-pid=$!
-echo $pid > pid
-(
-	seconds=0
-	while [ $seconds -lt $limit ] && kill -0 $pid 2> /dev/null; do sleep 1; seconds=$((seconds + 1)); done
-	if kill -0 $pid 2> /dev/null; then touch timeout; kill -9 $pid; fi
-) &
-wait $pid
-echo $? > exit.tmp
-mv exit.tmp exit
-'
+	^ self subclassResponsibility
 ]
 
 { #category : 'running' }
@@ -148,12 +149,12 @@ TOImageCopy >> start: aScript files: associations limit: seconds [
 	#( 'home' 'tmp' ) do: [ :each | (folder / each) ensureCreateDirectory ].
 	associations do: [ :each | folder / each key writeStreamDo: each value ].
 	folder / 'script.st' writeStreamDo: [ :stream |
+			self writeOpeningOn: stream.
 			stream << (aScript copyReplaceAll: '!' with: '!!').
 			stream
 				<< 'Smalltalk snapshot: false andQuit: true.';
 				lf ].
-	folder / 'run.sh' writeStreamDo: [ :stream | self writeShellScriptOn: stream limit: seconds ].
-	LibC runCommand: ('sh {1} > /dev/null 2>&1 < /dev/null &' format: { (self quoted: (folder / 'run.sh') fullName) })
+	self startShellScriptWithLimit: seconds
 ]
 
 { #category : 'running' }
@@ -163,13 +164,17 @@ TOImageCopy >> start: aScript limit: seconds [
 ]
 
 { #category : 'running' }
+TOImageCopy >> startShellScriptWithLimit: seconds [
+	"Start the script that copies the image, runs the copy, and stops it at the limit. It writes `pid` when the image runs, `timeout` when the limit is reached, and `exit` at the end."
+
+	self subclassResponsibility
+]
+
+{ #category : 'running' }
 TOImageCopy >> stop [
 	"Stop the process that my shell script started, and wait until the script saw its end."
 
-	[ self isFinished or: [ (folder / 'pid') exists and: [ (folder / 'pid') size > 1 ] ] ] whileFalse: [ self pause ].
-	[ self isFinished ] whileFalse: [
-			LibC runCommand: ('kill -9 {1} 2> /dev/null' format: { (folder / 'pid') contents trimBoth }).
-			self pause ]
+	self subclassResponsibility
 ]
 
 { #category : 'running' }
@@ -179,17 +184,15 @@ TOImageCopy >> waitUntilFinished [
 ]
 
 { #category : 'private' }
-TOImageCopy >> writeShellScriptOn: aStream limit: seconds [
+TOImageCopy >> writeOpeningOn: aStream [
+	"Write what the copy does before its script. On most systems this is nothing."
 
-	{
-		('folder' -> folder fullName).
-		('image' -> imageFile fullName).
-		('changes' -> (imageFile withoutExtension fullName , '.changes')).
-		('origin' -> imageFile parent fullName).
-		('vm' -> vmFile fullName).
-		('limit' -> seconds asInteger asString) } do: [ :each |
-			(aStream << each key << '=')
-				<< (self quoted: each value);
-				lf ].
-	aStream << self shellScript withUnixLineEndings
+	
+]
+
+{ #category : 'private' }
+TOImageCopy >> writeShellScriptOn: aStream limit: seconds [
+	"The variables come first, then the script."
+
+	^ self subclassResponsibility
 ]

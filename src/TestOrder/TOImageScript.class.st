@@ -701,7 +701,7 @@ TOImageScript >> outcomeOf: aTestCase number: aNumber failures: failures [
 
 { #category : 'snippets' }
 TOImageScript >> outcomeOfSnippet: aPath victim: aVictim failures: failures [
-	"Read the file as the command st of Pharo reads it. The compiler alone takes some code that this command does not. A victim that should fail and passes makes the snippet itself signal a failure: see TOSnippet."
+	"Read the file as the command st of Pharo reads it. The compiler alone takes some code that this command does not. A victim that should fail and passes makes the snippet itself signal a failure: see TOSnippet. The failure is read at once: when the snippet ends, it can take back what it changed in the test."
 
 	| outcome |
 	outcome := 'passed'.
@@ -717,7 +717,8 @@ TOImageScript >> outcomeOfSnippet: aPath victim: aVictim failures: failures [
 						outcome := case ifNotNil: [ found ] ifNil: [ 'unexpected pass' ].
 						(case isNil and: [ ((self textOf: exception) beginsWith: 'Unexpected pass: ') not ]) ifTrue: [
 							Error signal: 'the snippet failed outside of its last test: ' , (self textOf: exception) ].
-						(case isNil or: [ found = 'skipped' ]) ifFalse: [ failures add: (self failure: aVictim first from: exception in: case) ] ] ].
+						(case isNil or: [ found = 'skipped' ]) ifFalse: [
+							failures add: (self withTexts: (self failure: aVictim first from: exception in: case)) ] ] ].
 	^ outcome
 ]
 
@@ -757,14 +758,20 @@ TOImageScript >> partsOf: anObject kinds: kinds [
 
 { #category : 'failures' }
 TOImageScript >> placeOf: aContext [
+
+	^ self placeOf: aContext homeMethod code: aContext method pc: aContext executedPC
+]
+
+{ #category : 'failures' }
+TOImageScript >> placeOf: aMethod code: aCompiledCode pc: anInteger [
 	"Answer the method, its size, the place of its source, which of its blocks was running or 0, and the position in the bytecodes. No source is read for this."
 
 	^ ' ' join: {
-			  aContext homeMethod printString.
-			  aContext homeMethod size asString.
-			  aContext homeMethod sourcePointer asString.
-			  ((self blocksOf: aContext homeMethod) identityIndexOf: aContext method) asString.
-			  aContext executedPC asString }
+			  aMethod printString.
+			  aMethod size asString.
+			  aMethod sourcePointer asString.
+			  ((self blocksOf: aMethod) identityIndexOf: aCompiledCode) asString.
+			  anInteger asString }
 ]
 
 { #category : 'listing' }
@@ -914,7 +921,7 @@ TOImageScript >> restoreVariable: kept [
 
 { #category : 'running' }
 TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures [
-	"The place of a failure is written at once, for a run that does not come to its end."
+	"The place of a failure is written at once, for a run that does not come to its end. I read the clock here, and not in a method that I call: TOChangeScript does not count my own looks at it."
 
 	| start outcome |
 	self
@@ -930,7 +937,7 @@ TOImageScript >> run: aTestCase number: aNumber log: aStream failures: failures 
 				'end'.
 				aNumber.
 				outcome.
-				(Time millisecondsSince: start) }
+				(Time milliseconds: Time millisecondClockValue since: start) }
 		on: aStream
 ]
 
@@ -988,6 +995,17 @@ TOImageScript >> runSnippet: aPath victim: aVictim log: logPath [
 
 { #category : 'running' }
 TOImageScript >> runSuite: steps log: aStream failures: failures memory: memory [
+	"TOChangeScript changes something around this."
+
+	self
+		runTestsOf: steps
+		log: aStream
+		failures: failures
+		memory: memory
+]
+
+{ #category : 'running' }
+TOImageScript >> runTestsOf: steps log: aStream failures: failures memory: memory [
 	"I do what the command line of Pharo does for a package: build the tests, make the resources ready, run, reset the resources."
 
 	| cases resources |
@@ -1228,6 +1246,20 @@ TOImageScript >> valueOf: aKind named: aName [
 							  ifFalse: [ (class classVariableNamed: parts second) value ] ] ]
 ]
 
+{ #category : 'failures' }
+TOImageScript >> withTexts: aFailure [
+	"Read the source of the statements that failed now, and not at the end."
+
+	^ {
+		  aFailure first.
+		  aFailure second.
+		  (aFailure third collect: [ :each |
+				   each isString
+					   ifTrue: [ each ]
+					   ifFalse: [ self textOfFrame: each ] ]).
+		  aFailure fourth }
+]
+
 { #category : 'lines' }
 TOImageScript >> write: fields on: aStream [
 
@@ -1320,7 +1352,7 @@ TOImageScript >> writeFailure: aFailure on: aStream [
 				'failure'.
 				aFailure first.
 				aFailure second.
-				(' < ' join: (aFailure third collect: [ :each | self textOfFrame: each ])).
+				(' < ' join: (self withTexts: aFailure) third).
 				aFailure fourth }
 		on: aStream
 ]
