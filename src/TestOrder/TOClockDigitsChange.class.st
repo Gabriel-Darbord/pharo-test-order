@@ -70,6 +70,13 @@ TOClockDigitsChange >> howItHappens [
 	^ 'The clock counts microseconds, and some of its values end with zeros. On some systems its steps are so long that all of them do, and that two looks give the same time.'
 ]
 
+{ #category : 'reducing' }
+TOClockDigitsChange >> mixesWhenReduced [
+	"With zeros at the second look only, a wait of 50 milliseconds seems to take a negative time, or nearly a second."
+
+	^ true
+]
+
 { #category : 'describing' }
 TOClockDigitsChange >> repair [
 

@@ -263,6 +263,9 @@ stays at each step.
 - It is replayed with the control of the change, when it has one. It must
   *not* end in this way, or not each time when the test also fails now and then
   without a change.
+- For the digits of the clock, the control is also replayed before step 4, with all
+  the looks at the clock. When only some of the looks change, a test that measures a
+  time compares two clocks, and how it ends is chance.
 - When the test fails now and then without a change too, this can still be by
   chance: a test that fails 9 of 10 times often fails ten times in a row. So the
   test is replayed more, as many times with the change as without it. Where the

@@ -85,6 +85,30 @@ TOCauseSearch >> baseline [
 ]
 
 { #category : 'searching' }
+TOCauseSearch >> causeBehind: aHit among: hits of: aTrial [
+	"Answer nil when the change of this hit does not decide each time, or when its control does the same."
+
+	| cause |
+	(self isExplainedByWholeControlOf: aHit) ifTrue: [
+			aTrial disturbing add: aHit key.
+			^ nil ].
+	(self isSteady: aHit) ifFalse: [ ^ nil ].
+	cause := self causeFrom: aHit key ending: aHit value.
+	cause
+		hits: hits size;
+		tried: aTrial changes size.
+	(self isExplainedByControlOf: cause) ifTrue: [
+			aTrial disturbing add: aHit key.
+			^ nil ].
+	((self isSure: cause) and: [ self isMoreThanChance: cause ]) ifFalse: [
+			unstable add: cause.
+			^ nil ].
+	cause := self turned: cause of: aTrial.
+	self finish: cause.
+	^ cause
+]
+
+{ #category : 'searching' }
 TOCauseSearch >> causeFrom: aChange ending: aResult [
 
 	| change |
@@ -174,24 +198,12 @@ TOCauseSearch >> examine: hits of: aTrial [
 	"A change of another kind that came before explains this end already. The first hits can be by chance, so I try three of them. The code for a stock image does not fail with each of them, because it does not make the same objects as my own runs."
 
 	| found |
+	found := nil.
 	(self isExplained: hits first value) ifTrue: [ ^ self ].
 	(hits first: (3 min: hits size)) do: [ :hit |
-			(self isSteady: hit) ifTrue: [
-					| cause |
-					cause := self causeFrom: hit key ending: hit value.
-					cause
-						hits: hits size;
-						tried: aTrial changes size.
-					(self isExplainedByControlOf: cause)
-						ifTrue: [ aTrial disturbing add: hit key ]
-						ifFalse: [
-								((self isSure: cause) and: [ self isMoreThanChance: cause ])
-									ifTrue: [
-											cause := self turned: cause of: aTrial.
-											self finish: cause.
-											found ifNil: [ found := cause ].
-											(self snippetDecides: cause) ifTrue: [ ^ self take: cause from: aTrial ] ]
-									ifFalse: [ unstable add: cause ] ] ] ].
+			(self causeBehind: hit among: hits of: aTrial) ifNotNil: [ :cause |
+					found ifNil: [ found := cause ].
+					(self snippetDecides: cause) ifTrue: [ ^ self take: cause from: aTrial ] ] ].
 	found ifNotNil: [ self take: found from: aTrial ]
 ]
 
@@ -358,6 +370,18 @@ TOCauseSearch >> isExplainedByControlOf: aCause [
 	^ self failsAlways
 		  ifTrue: [ same > (repeats // 2) ]
 		  ifFalse: [ same = repeats ]
+]
+
+{ #category : 'searching' }
+TOCauseSearch >> isExplainedByWholeControlOf: aHit [
+	"At some of its steps only, a change of the clock lets the test compare two clocks, and how that ends is chance: see TOChange>>mixesWhenReduced. So I ask the control before I leave out steps. When the test fails now and then without a change, one run tells nothing, and the later comparison decides."
+
+	| control |
+	(baseline isAlwaysPass and: [ aHit key mixesWhenReduced ]) ifFalse: [ ^ false ].
+	control := aHit key control ifNil: [ ^ false ].
+	(self firstOf: { control } giving: aHit value) = 1 ifFalse: [ ^ false ].
+	self log: '	this is no answer: ' , control description.
+	^ true
 ]
 
 { #category : 'testing' }

@@ -188,6 +188,13 @@ TOChange >> lines [
 	^ { self fields }
 ]
 
+{ #category : 'reducing' }
+TOChange >> mixesWhenReduced [
+	"Answer whether the test can compare what I give at the chosen steps with what the world gives at the others. How that ends can be chance, also with my control."
+
+	^ false
+]
+
 { #category : 'accessing' }
 TOChange >> names [
 

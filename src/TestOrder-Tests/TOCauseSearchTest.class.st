@@ -221,6 +221,21 @@ TOCauseSearchTest >> testCollectorThatTakesTooLong [
 ]
 
 { #category : 'tests' }
+TOCauseSearchTest >> testControlIsAskedBeforeStepsAreLeftOut [
+	"The test measures a time. When all the looks at the clock change, it fails with the control too. When only some of them change, the test compares two clocks, and passes with the control by chance."
+
+	| search |
+	search := self searchSteps: self clockSteps rule: [ :changes |
+			          (changes anySatisfy: [ :each |
+				           each kind = 'digits' and: [ each value = '6' or: [ each value = '6 142857' and: [ each steps = 'all' ] ] ] ])
+				          ifTrue: [ #failed ]
+				          ifFalse: [ #passed ] ].
+	self assert: search status equals: #notFound.
+	self assertEmpty: search unstable.
+	self assert: search isDisturbed
+]
+
+{ #category : 'tests' }
 TOCauseSearchTest >> testControlRefusesAChange [
 	"A wait alone makes the test fail too. So the end of the second is no answer."
 
