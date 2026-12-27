@@ -1,5 +1,5 @@
 "
-I search which earlier tests make a test fail. I am the main object of TestOrder.
+I search which earlier tests make a test fail. TOCauseSearch does the same for what is around a test.
 
 	investigation := TOInvestigation run: aRun victim: 'MCStWriterTest>>#testMethodDefinition' replayer: aReplayer.
 	investigation investigate.
@@ -22,7 +22,7 @@ My `status` tells how the search ended:
 - `#notConfirmed`: `final` always makes the victim fail, but without one of its tests the victim does not pass: it fails in another way, or the run breaks. So nothing shows that this test is a culprit. A victim that alone fails in another way often ends here.
 - `#notReproduced`: the whole list does not make the victim fail in the way of the run. It passed, or it failed in another way: see `whole`.
 - `#failsAlone`: the victim fails in the same way without any other test: see `alone`.
-- `#unstable`: the same list gave different results. Time or processes decide, not only the order, and I stop there.
+- `#unstable`: the same list gave different results. Time or processes decide, not only the order, and I stop there. See TOCauseSearch.
 - `#broken`: the runs did not come to the end of the victim.
 
 "

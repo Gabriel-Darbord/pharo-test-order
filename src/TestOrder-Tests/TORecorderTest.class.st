@@ -180,6 +180,24 @@ TORecorderTest >> testMissingPackage [
 ]
 
 { #category : 'tests' }
+TORecorderTest >> testNamed [
+	"Only the image knows the place of a test with parameters. A name without them needs no image."
+
+	| test |
+	test := self recorder testNamed: 'TOPlantedParametrizedTest>>#testLeavesNumber(#number->2)'.
+	self assert: test index equals: 2.
+	self assert: test selector equals: 'testLeavesNumber'.
+	self assert: test name equals: 'TOPlantedParametrizedTest>>#testLeavesNumber(#number->2)'.
+	self assert: ((TORecorder on: nil) testNamed: 'A>>testOne') name equals: 'A>>#testOne'.
+	#( 'TOPlantedParametrizedTest>>#testLeavesNumber(#number->4)' 'NoSuchTest>>#testOne(#number->1)' ) do: [ :each |
+			self
+				should: [ self recorder testNamed: each ]
+				raise: TOError
+				whoseDescriptionIncludes: 'The image has no test'
+				description: 'The error names the test' ]
+]
+
+{ #category : 'tests' }
 TORecorderTest >> testOneInstanceTwice [
 
 	self

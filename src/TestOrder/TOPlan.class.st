@@ -15,7 +15,8 @@ Class {
 	#instVars : [
 		'order',
 		'deprecationsAsErrors',
-		'actions'
+		'actions',
+		'changes'
 	],
 	#category : 'TestOrder-Replay',
 	#package : 'TestOrder',
@@ -34,6 +35,12 @@ TOPlan class >> order: anOrder [
 TOPlan >> before: aTest do: anAction [
 
 	(actions at: aTest ifAbsentPut: [ OrderedCollection new ]) add: anAction
+]
+
+{ #category : 'accessing' }
+TOPlan >> changesOf: aSuite [
+
+	^ changes ifNil: [ #(  ) ] ifNotNil: [ changes at: aSuite ifAbsent: [ #(  ) ] ]
 ]
 
 { #category : 'accessing' }
@@ -62,6 +69,37 @@ TOPlan >> order: anOrder [
 	order := anOrder
 ]
 
+{ #category : 'accessing' }
+TOPlan >> run: aSuite under: someChanges [
+
+	changes ifNil: [ changes := IdentityDictionary new ].
+	changes at: aSuite put: someChanges
+]
+
+{ #category : 'accessing' }
+TOPlan >> scriptClass [
+	"A plan without changes runs the code that it always ran."
+
+	^ changes ifNil: [ TOImageScript ] ifNotNil: [ TOChangeScript ]
+]
+
+{ #category : 'running' }
+TOPlan >> start: aCopy limit: seconds [
+	"Run me in this copy of the image, which writes its log into `log.txt`."
+
+	aCopy
+		start: ((TOScriptWriter on: self scriptClass) sourceSending: #runPlan:log: arguments: #( 'plan.txt' 'log.txt' ))
+		files: { ('plan.txt' -> [ :stream | self writeOn: stream ]) }
+		limit: seconds
+]
+
+{ #category : 'accessing' }
+TOPlan >> under: someChanges [
+	"Run all my suites under these changes: see TOChange. An empty list changes nothing, but the tests still get a folder of their own for temporary files."
+
+	order suites do: [ :each | self run: each under: someChanges ]
+]
+
 { #category : 'writing' }
 TOPlan >> writeOn: aStream [
 
@@ -75,6 +113,7 @@ TOPlan >> writeOn: aStream [
 						'suite'.
 						suite name }
 				on: aStream.
+			(self changesOf: suite) do: [ :change | change lines do: [ :each | script write: { 'change' } , each on: aStream ] ].
 			suite tests do: [ :each |
 					number := number + 1.
 					(actions at: each ifAbsent: [ #(  ) ]) do: [ :action | script write: { 'do' } , action on: aStream ].

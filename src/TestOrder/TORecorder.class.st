@@ -335,6 +335,21 @@ TORecorder >> testAt: anIndex build: anInteger of: aTestCase [
 		  yourself
 ]
 
+{ #category : 'recording' }
+TORecorder >> testNamed: aString [
+	"Answer the test with this name, as a report writes it. Only the image knows the place of a test with parameters among those of its class. Two of them can have the same name, and then I answer the first one."
+
+	| test order |
+	test := TOTest named: aString.
+	(test label includes: $() ifFalse: [ ^ test ].
+	order := (self runListedBy: { {
+			          'class'.
+			          test className } }) order.
+	^ (order testsNamed: test name)
+		  ifEmpty: [ TOError signal: ('The image has no test {1}' format: { aString }) ]
+		  ifNotEmpty: [ :found | found first ]
+]
+
 { #category : 'private' }
 TORecorder >> testOf: aTestCase from: start in: builds comparedBy: aComparison [
 	"Answer nil when no suite has a test that holds the same. I look first for a test that is the same without a doubt. The other comparison is for tests that an object on both sides holds: see TOComparison."

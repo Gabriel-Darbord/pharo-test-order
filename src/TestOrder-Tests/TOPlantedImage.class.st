@@ -30,6 +30,12 @@ TOPlantedImage >> copyImage [
 ]
 
 { #category : 'accessing' }
+TOPlantedImage >> flakyPackageName [
+
+	^ 'TestOrder-Flaky'
+]
+
+{ #category : 'accessing' }
 TOPlantedImage >> imageFile [
 
 	^ folder / 'planted.image'
@@ -41,19 +47,21 @@ TOPlantedImage >> loadPackages [
 
 	| status limit |
 	status := folder / 'status'.
-	LibC runCommand:
-		('("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < /dev/null; echo $? > "{5}.new"; mv "{5}.new" "{5}") > /dev/null 2>&1 &'
-			 format: {
-					 Smalltalk vm fullPath.
-					 self imageFile fullName.
-					 (folder / 'load.st') fullName.
-					 (folder / 'output.txt') fullName.
-					 status fullName }).
+	TOWindows isActive
+		ifTrue: [ self startWindowsLoadInto: status ]
+		ifFalse: [ self startUnixLoadInto: status ].
 	limit := DateAndTime now + 2 minutes.
 	[ status exists ] whileFalse: [
 			DateAndTime now > limit ifTrue: [ self error: 'The planted cases were not loaded in two minutes' ].
 			(Delay forMilliseconds: 50) wait ].
 	status contents trimBoth = '0' ifFalse: [ self error: 'The planted cases were not loaded: ' , (folder / 'output.txt') contents ]
+]
+
+{ #category : 'accessing' }
+TOPlantedImage >> packageNames [
+	"What the copy of the image needs."
+
+	^ self plantedPackageNames copyWith: self flakyPackageName
 ]
 
 { #category : 'accessing' }
@@ -73,14 +81,43 @@ TOPlantedImage >> replayer [
 
 { #category : 'running' }
 TOPlantedImage >> setUp [
+	"The copies of the image get the variable: see TOPlantedVariableTest."
 
 	super setUp.
+	OSEnvironment current at: 'PLANTED_FOLDERS' put: 'first:second'.
 	folder := FileLocator temp asFileReference / ('testorder-planted-' , (UUID new asString first: 8)).
 	folder ensureCreateDirectory.
 	self copyImage.
-	self plantedPackageNames do: [ :each | self writePackage: each ].
+	self packageNames do: [ :each | self writePackage: each ].
 	folder / 'load.st' writeStreamDo: [ :stream | self writeScriptOn: stream ].
 	self loadPackages
+]
+
+{ #category : 'private' }
+TOPlantedImage >> startUnixLoadInto: aFile [
+
+	LibC runCommand:
+		('("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < /dev/null; echo $? > "{5}.new"; mv "{5}.new" "{5}") > /dev/null 2>&1 &'
+			 format: {
+					 Smalltalk vm fullPath.
+					 self imageFile fullName.
+					 (folder / 'load.st') fullName.
+					 (folder / 'output.txt') fullName.
+					 aFile fullName })
+]
+
+{ #category : 'private' }
+TOPlantedImage >> startWindowsLoadInto: aFile [
+	"PharoConsole.exe is the virtual machine that a shell waits for."
+
+	TOWindows current run:
+		('cmd.exe /s /c "("{1}" --headless "{2}" st --no-source --save --quit "{3}" > "{4}" 2>&1 < NUL && (echo 0) > "{5}.new" || (echo 1) > "{5}.new") & move "{5}.new" "{5}""'
+			 format: {
+					 (Smalltalk vm fullPath asFileReference parent / 'PharoConsole.exe') fullName.
+					 self imageFile fullName.
+					 (folder / 'load.st') fullName.
+					 (folder / 'output.txt') fullName.
+					 aFile fullName })
 ]
 
 { #category : 'accessing' }
@@ -92,6 +129,7 @@ TOPlantedImage >> suite: aName of: testNames [
 { #category : 'running' }
 TOPlantedImage >> tearDown [
 
+	OSEnvironment current removeKey: 'PLANTED_FOLDERS'.
 	folder ifNotNil: [ folder ensureDeleteAll ].
 	super tearDown
 ]
@@ -133,11 +171,11 @@ TOPlantedImage >> writeScriptOn: aStream [
 	"Install the snapshot itself. To load the version would open a dialog when the image has changes in the package. The reader comes back to its stream when the version loads, so the stream must not be closed.
 	The packages come first: without them, `TestOrder-Planted-Elsewhere` would become a tag of `TestOrder-Planted`."
 
-	self plantedPackageNames do: [ :each |
+	self packageNames do: [ :each |
 			aStream
 				<< ('Object packageOrganizer ensurePackage: {1}.' format: { each printString });
 				lf ].
-	self plantedPackageNames do: [ :each |
+	self packageNames do: [ :each |
 			aStream
 			<<
 				('(MCMczReader versionFromStream: ({1} asFileReference binaryReadStreamDo: [ :stream | stream upToEnd ]) readStream) snapshot install.'

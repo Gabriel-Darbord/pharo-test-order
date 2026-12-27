@@ -153,7 +153,8 @@ TOReportTest >> testUnstable [
 				        ifTrue: [ #sameFailure ]
 				        ifFalse: [ #passes ] ].
 	self assert: text lines first equals: '# `B>>#testVictim` does not always give the same result'.
-	self assert: (text includesSubstring: '1 of 2 times')
+	self assert: (text includesSubstring: '1 of 2 times').
+	self assert: (text includesSubstring: '`testorder cause --image My.image --test ''B>>#testVictim''`')
 ]
 
 { #category : 'tests' }

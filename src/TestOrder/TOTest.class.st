@@ -49,12 +49,17 @@ TOTest class >> className: aClassName selector: aSelector [
 
 { #category : 'instance creation' }
 TOTest class >> named: aString [
-	"Answer the test that a text such as 'SetTest>>#testAdd' names. The # may be missing."
+	"Answer the test that a text such as 'SetTest>>#testAdd' names. The # before the selector may be missing. The parameters stay as they are: a block or an array among them can print with these signs too."
 
-	| parts |
-	parts := aString trimBoth splitOn: '>>'.
-	parts size = 2 ifFalse: [ TOError signal: aString printString , ' names no test: write it as ClassName>>#testSelector' ].
-	^ self className: parts first trimBoth selector: (parts second trimBoth copyWithout: $#)
+	| text start selector |
+	text := aString trimBoth.
+	start := text indexOfSubCollection: '>>'.
+	(start > 0 and: [ (((text allButFirst: start + 1) copyUpTo: $() includesSubstring: '>>') not ]) ifFalse: [
+		TOError signal: aString printString , ' names no test: write it as ClassName>>#testSelector' ].
+	selector := (text allButFirst: start + 1) trimBoth.
+	^ self className: (text first: start - 1) trimBoth selector: ((selector beginsWith: '#')
+			   ifTrue: [ selector allButFirst ]
+			   ifFalse: [ selector ])
 ]
 
 { #category : 'accessing' }
@@ -100,17 +105,23 @@ TOTest >> index [
 ]
 
 { #category : 'comparing' }
+TOTest >> isExactlyNamed: aString [
+	"The text may leave out only the # before the selector, the number of the instance, and all the parameters together."
+
+	^ self namesInTexts anySatisfy: [ :each |
+			  each = aString or: [
+					  ('{1}>>{2}' format: {
+							   className.
+							   (each allButFirst: className size + 3) }) = aString ] ]
+]
+
+{ #category : 'comparing' }
 TOTest >> isNamed: aString [
-	"The text may leave out the #, the number of the instance, and the parameters when it means any of the cases."
+	"The text may also leave out each other #. Two tests can then have the same name: see TOOrder>>testsNamed:."
 
 	| wanted |
 	wanted := aString copyWithout: $#.
-	^ {
-		  self name.
-		  self nameOfPlace.
-		  ('>>' join: {
-				   className.
-				   selector }) } anySatisfy: [ :each | (each copyWithout: $#) = wanted ]
+	^ self namesInTexts anySatisfy: [ :each | (each copyWithout: $#) = wanted ]
 ]
 
 { #category : 'comparing' }
@@ -138,6 +149,21 @@ TOTest >> name [
 						  build } ]
 ]
 
+{ #category : 'accessing' }
+TOTest >> nameForFile [
+	"Answer a name that every file system takes. Parameters can hold any letter, and be long. So two tests can have the same name for a file."
+
+	| text safe |
+	text := (self name copyReplaceAll: '>>#' with: '-') copyReplaceAll: ':' with: '_'.
+	safe := String streamContents: [ :stream |
+			        text do: [ :each |
+					        stream nextPut: ((each isAlphaNumeric and: [ each codePoint < 128 ]) | (each = $_)
+							         ifTrue: [ each ]
+							         ifFalse: [ $- ]) ] ].
+	safe := '-' join: ((safe splitOn: $-) reject: [ :each | each isEmpty ]).
+	^ safe first: (120 min: safe size)
+]
+
 { #category : 'private' }
 TOTest >> nameOfPlace [
 	"The position is a part of it when nothing else tells two tests apart."
@@ -145,6 +171,18 @@ TOTest >> nameOfPlace [
 	^ String streamContents: [ :stream |
 			  stream << className << '>>#' << label.
 			  (index > 1 and: [ label = selector ]) ifTrue: [ stream << ' (' << index asString << ')' ] ]
+]
+
+{ #category : 'private' }
+TOTest >> namesInTexts [
+	"Without the number, a text means any instance, and without the parameters it means any of the cases."
+
+	^ {
+		  self name.
+		  self nameOfPlace.
+		  ('{1}>>#{2}' format: {
+				   className.
+				   selector }) }
 ]
 
 { #category : 'printing' }

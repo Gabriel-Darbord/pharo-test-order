@@ -75,20 +75,28 @@ TOScriptWriter >> brokenRules [
 										   text }) ] ] ]
 ]
 
+{ #category : 'checking' }
+TOScriptWriter >> knows: aSelector [
+	"The class or one of its superclasses must have the method. What every object understands does not count, because the script has no object."
+
+	^ (scriptClass lookupSelector: aSelector) isNotNil and: [
+		  (scriptClass lookupSelector: aSelector) methodClass inheritsFrom: Object ]
+]
+
 { #category : 'private' }
-TOScriptWriter >> methodsReachableFrom: aSelector [
+TOScriptWriter >> methodsReachableFrom: selectors [
 	"I compare selectors: a method can be wrapped by a coverage tool, and the wrapper is not equal to itself."
 
 	| found todo |
 	found := OrderedCollection new.
-	todo := OrderedCollection with: aSelector.
+	todo := OrderedCollection withAll: selectors.
 	[ todo isEmpty ] whileFalse: [
 			| selector |
 			selector := todo removeFirst.
 			(found includes: selector) ifFalse: [
 					found add: selector.
-					todo addAll: ((self selfSendsIn: scriptClass >> selector) collect: [ :each | each selector ]) ] ].
-	^ found collect: [ :each | scriptClass >> each ]
+					todo addAll: ((self selfSendsIn: (scriptClass lookupSelector: selector)) collect: [ :each | each selector ]) ] ].
+	^ found collect: [ :each | scriptClass lookupSelector: each ]
 ]
 
 { #category : 'checking' }
@@ -104,8 +112,7 @@ TOScriptWriter >> rulesBrokenBy: aMethod do: aBlock [
 			(each isVariable and: [ each isSelfVariable and: [ sends noneSatisfy: [ :send | send receiver == each ] ] ]) ifTrue: [
 				aBlock value: 'uses self for something else than a message' ] ].
 	sends do: [ :each |
-			(scriptClass includesSelector: each selector) ifFalse: [
-				aBlock value: ('sends {1} to self, which the class has not' format: { each selector }) ].
+			(self knows: each selector) ifFalse: [ aBlock value: ('sends {1} to self, which the class has not' format: { each selector }) ].
 			each parent isCascade ifTrue: [ aBlock value: 'sends a cascade to self' ] ]
 ]
 
@@ -125,17 +132,7 @@ TOScriptWriter >> selfSendsIn: aMethod [
 TOScriptWriter >> sourceSending: aSelector arguments: arguments [
 
 	^ String streamContents: [ :stream |
-			  | methods |
-			  methods := self methodsReachableFrom: aSelector.
-			  stream << '| '.
-			  methods do: [ :each |
-					  stream
-						  << (self variableFor: each selector);
-						  space ].
-			  stream
-				  << '|';
-				  lf.
-			  methods do: [ :each | self writeMethod: each on: stream ].
+			  self writeBlocksFor: { aSelector } on: stream.
 			  stream << (self variableFor: aSelector).
 			  arguments ifEmpty: [ stream << ' value' ] ifNotEmpty: [ arguments do: [ :each | stream << ' value: ' << each printString ] ].
 			  stream
@@ -153,6 +150,23 @@ TOScriptWriter >> variableFor: aSelector [
 						   ifTrue: [ each ]
 						   ifFalse: [ each capitalized ]) ].
 			  stream << 'Block' ]
+]
+
+{ #category : 'writing' }
+TOScriptWriter >> writeBlocksFor: selectors on: aStream [
+	"Write a variable for each method that these ones need, and its block."
+
+	| methods |
+	methods := self methodsReachableFrom: selectors.
+	aStream << '| '.
+	methods do: [ :each |
+			aStream
+				<< (self variableFor: each selector);
+				space ].
+	aStream
+		<< '|';
+		lf.
+	methods do: [ :each | self writeMethod: each on: aStream ]
 ]
 
 { #category : 'writing' }

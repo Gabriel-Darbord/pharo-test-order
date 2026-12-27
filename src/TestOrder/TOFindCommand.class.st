@@ -50,10 +50,9 @@ TOFindCommand >> run [
 	investigation := self investigation.
 	report := self outputAt: #report for: TOReport.
 	snippet := self outputAt: #snippet for: TOSnippet.
-	(report isNotNil and: [ snippet isNotNil and: [ report file = snippet file ] ]) ifTrue: [
-		TOError signal: 'The report and the snippet need two files' ].
+	self check: report differsFrom: snippet.
 	investigation investigate.
-	self writeReportOf: investigation to: report.
+	self writeReport: (TOReport on: investigation) to: report.
 	investigation isFound ifFalse: [ ^ self context exitFailure: 'No list of tests was found' ].
 	snippet ifNil: [ ^ self ].
 	investigation snippetFails ifFalse: [
@@ -73,20 +72,4 @@ TOFindCommand >> victimOf: aRun [
 								   failures size.
 								   (', ' join: (failures collect: [ :each | each name ])) }) ].
 			  failures first name ]
-]
-
-{ #category : 'execution' }
-TOFindCommand >> write: aString to: anOutputFile [
-
-	anOutputFile write: [ :stream | stream << aString ].
-	self print: 'Wrote ' , anOutputFile file fullName
-]
-
-{ #category : 'execution' }
-TOFindCommand >> writeReportOf: anInvestigation to: anOutputFile [
-	"Without a file, the report goes to the console."
-
-	| report |
-	report := TOReport on: anInvestigation.
-	anOutputFile ifNil: [ self print: report contents ] ifNotNil: [ self write: report contents to: anOutputFile ]
 ]

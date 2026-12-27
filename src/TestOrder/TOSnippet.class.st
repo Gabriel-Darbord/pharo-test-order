@@ -146,6 +146,22 @@ TOSnippet >> source [
 	^ String streamContents: [ :stream | self writeOn: stream ]
 ]
 
+{ #category : 'running' }
+TOSnippet >> start: aCopy limit: seconds [
+	"Run my code in this copy of the image, as it is. The log tells about its last test only."
+
+	aCopy
+		start: ((TOScriptWriter on: TOImageScript) sourceSending: #runSnippet:victim:log: arguments: {
+					 'snippet.st'.
+					 {
+						 order size.
+						 self victim className.
+						 self victim selector asString }.
+					 'log.txt' })
+		files: { ('snippet.st' -> [ :stream | self writeOn: stream ]) }
+		limit: seconds
+]
+
 { #category : 'accessing' }
 TOSnippet >> victim [
 
@@ -162,6 +178,12 @@ TOSnippet >> writeOn: aStream [
 			aStream
 				<< self deprecationsCode withUnixLineEndings;
 				lf ].
+	self writeRunOn: aStream
+]
+
+{ #category : 'writing' }
+TOSnippet >> writeRunOn: aStream [
+
 	aStream
 		<<
 			'"Each row: the class that builds the test, the class of the test, its selector, its place among those with this selector, and which instance of it."';

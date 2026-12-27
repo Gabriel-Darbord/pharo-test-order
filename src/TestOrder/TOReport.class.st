@@ -8,10 +8,9 @@ I say what was replayed and how many times, and I claim no more than that: a lis
 "
 Class {
 	#name : 'TOReport',
-	#superclass : 'Object',
+	#superclass : 'TOMarkdownReport',
 	#instVars : [
-		'investigation',
-		'stream'
+		'investigation'
 	],
 	#category : 'TestOrder-Use',
 	#package : 'TestOrder',
@@ -26,20 +25,6 @@ TOReport class >> on: anInvestigation [
 		  yourself
 ]
 
-{ #category : 'files' }
-TOReport class >> outputAt: aFileReference [
-	"Answer the file for a report. It replaces only the file of another report."
-
-	^ TOOutputFile at: aFileReference line: 3 is: self thirdLine
-]
-
-{ #category : 'files' }
-TOReport class >> thirdLine [
-	"The first line is the title, and the second one is empty."
-
-	^ 'TestOrder wrote this report.'
-]
-
 { #category : 'private' }
 TOReport >> answer [
 
@@ -51,7 +36,7 @@ TOReport >> answer [
 		^ 'No earlier test is needed: the victim fails in the same way in a fresh copy of the image, without any other test.' ].
 	status = #notReproduced ifTrue: [ ^ self answerWhenNotReproduced ].
 	status = #unstable ifTrue: [
-		^ 'The same list of tests gave different results. Time or processes decide, and not only the order of the tests. TestOrder cannot explain such a failure, and stops here.' ].
+		^ 'The same list of tests gave different results. Time or processes decide, and not only the order of the tests. So this search stops here.' ].
 	^ 'The runs did not come to the end of the victim: ' , investigation brokenReason
 ]
 
@@ -87,23 +72,6 @@ TOReport >> answerWhenNotReproduced [
 ]
 
 { #category : 'private' }
-TOReport >> code: aString [
-	"A name or a source can hold a back quote, which would end the code too early, and a line end."
-
-	| text |
-	text := ' ' join: aString lines.
-	^ ((text includes: $`)
-		   ifTrue: [ '`` {1} ``' ]
-		   ifFalse: [ '`{1}`' ]) format: { text }
-]
-
-{ #category : 'accessing' }
-TOReport >> contents [
-
-	^ String streamContents: [ :aStream | self writeOn: aStream ]
-]
-
-{ #category : 'private' }
 TOReport >> differenceLimit [
 
 	^ 20
@@ -113,40 +81,6 @@ TOReport >> differenceLimit [
 TOReport >> investigation: anInvestigation [
 
 	investigation := anInvestigation
-]
-
-{ #category : 'private' }
-TOReport >> item: aString [
-
-	stream << '- '.
-	self line: aString
-]
-
-{ #category : 'private' }
-TOReport >> line: aString [
-
-	stream
-		<< aString;
-		lf
-]
-
-{ #category : 'private' }
-TOReport >> section: aString [
-
-	stream
-		lf;
-		<< '## '.
-	self line: aString.
-	stream lf
-]
-
-{ #category : 'private' }
-TOReport >> textOf: aFailure [
-
-	^ aFailure messageText ifEmpty: [ aFailure exceptionName ] ifNotEmpty: [ :text |
-			  '{1}, {2}' format: {
-					  aFailure exceptionName.
-					  (self code: text lines first) } ]
 ]
 
 { #category : 'private' }
@@ -297,6 +231,17 @@ TOReport >> writeMissing [
 ]
 
 { #category : 'writing' }
+TOReport >> writeNextStep [
+	"The order does not decide, so something around the victim can."
+
+	(#( unstable failsAlone notReproduced ) includes: investigation status) ifFalse: [ ^ self ].
+	self section: 'How to go on'.
+	self line:
+		('Something around the test can decide, such as the clock, the garbage collector, the network or a file. This command changes these one at a time, and looks for the one that decides: `testorder cause --image My.image --test ''{1}''`'
+			 format: { investigation victim name })
+]
+
+{ #category : 'writing' }
 TOReport >> writeOn: aStream [
 
 	stream := aStream.
@@ -309,6 +254,7 @@ TOReport >> writeOn: aStream [
 			self writeExplanations.
 			self writeHiders.
 			self writeSnippet ].
+	self writeNextStep.
 	self writeMissing
 ]
 

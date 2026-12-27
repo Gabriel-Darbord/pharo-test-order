@@ -137,6 +137,16 @@ TOOrder >> testsBeforeVictim [
 	^ self tests allButLast
 ]
 
+{ #category : 'accessing' }
+TOOrder >> testsNamed: aString [
+	"Parameters can differ only by a #, as the arrays #(#a) and #(a) do. So the tests with exactly this name come first, and only when there is none may a # be missing."
+
+	| tests exact |
+	tests := self tests.
+	exact := tests select: [ :each | each isExactlyNamed: aString ].
+	^ exact ifEmpty: [ tests select: [ :each | each isNamed: aString ] ]
+]
+
 { #category : 'copying' }
 TOOrder >> upTo: aTest [
 	"Answer my order until this test, which is its last one."

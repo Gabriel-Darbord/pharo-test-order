@@ -1,0 +1,2 @@
+# Pharo on Windows writes other line ends, which would change every line of a file.
+* text=auto eol=lf

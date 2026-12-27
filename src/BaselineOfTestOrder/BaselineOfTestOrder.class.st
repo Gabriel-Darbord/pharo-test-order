@@ -1,12 +1,12 @@
 "
-I load TestOrder, which finds the earlier tests that make an SUnit test fail.
+I load TestOrder, which finds what makes an SUnit test fail: the tests that ran before it, or something around it that is not the same each time.
 
 	Metacello new
 		baseline: 'TestOrder';
 		repository: 'github://Gabriel-Darbord/pharo-test-order:main/src';
 		load
 
-My groups are `Core`, the tool and its command line, `Planted`, failures whose culprits are written down, which only the tests use, `Tests`, the tests with the planted failures, and `default`, which is `Core`.
+My groups are `Core`, the tool and its command line, `Planted`, tests that fail for a reason that is written down, `Tests`, the tests with the planted ones, and `default`, which is `Core`.
 "
 Class {
 	#name : 'BaselineOfTestOrder',
@@ -24,10 +24,11 @@ BaselineOfTestOrder >> baseline: spec [
 				package: 'TestOrder';
 				package: 'TestOrder-Planted';
 				package: 'TestOrder-Planted-Elsewhere' with: [ spec requires: #( 'TestOrder-Planted' ) ];
-				package: 'TestOrder-Tests' with: [ spec requires: #( 'TestOrder' 'TestOrder-Planted-Elsewhere' ) ].
+				package: 'TestOrder-Flaky';
+				package: 'TestOrder-Tests' with: [ spec requires: #( 'TestOrder' 'TestOrder-Planted-Elsewhere' 'TestOrder-Flaky' ) ].
 			spec
 				group: 'Core' with: #( 'TestOrder' );
-				group: 'Planted' with: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' );
+				group: 'Planted' with: #( 'TestOrder-Planted' 'TestOrder-Planted-Elsewhere' 'TestOrder-Flaky' );
 				group: 'Tests' with: #( 'TestOrder-Tests' );
 				group: 'default' with: #( 'Core' ) ]
 ]
