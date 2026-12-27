@@ -345,9 +345,9 @@ TORecorder >> testNamed: aString [
 	order := (self runListedBy: { {
 			          'class'.
 			          test className } }) order.
-	^ order tests
-		  detect: [ :each | each isNamed: test name ]
-		  ifNone: [ TOError signal: ('The image has no test {1}' format: { aString }) ]
+	^ (order testsNamed: test name)
+		  ifEmpty: [ TOError signal: ('The image has no test {1}' format: { aString }) ]
+		  ifNotEmpty: [ :found | found first ]
 ]
 
 { #category : 'private' }

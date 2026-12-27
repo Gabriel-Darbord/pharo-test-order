@@ -103,7 +103,7 @@ TOOrderTest >> testNamesOfTests [
 	self assert: test className equals: 'SetTest'.
 	self assert: test selector equals: 'testAdd'.
 	self assert: test name equals: 'SetTest>>#testAdd'.
-	self should: [ TOTest named: 'testAdd' ] raise: TOError
+	#( '' 'testAdd' 'Tests>>SetTest>>testAdd' ) do: [ :each | self should: [ TOTest named: each ] raise: TOError ]
 ]
 
 { #category : 'tests' }
@@ -130,6 +130,17 @@ TOOrderTest >> testOneTestInTwoPlaces [
 ]
 
 { #category : 'tests' }
+TOOrderTest >> testParametersWithTheSignsOfAName [
+	"A block prints with >>, and symbols print with a #."
+
+	| name |
+	name := 'P>>#testIt(#block->[ ] in P class>>#testParameters)'.
+	self assert: (TOTest named: name) className equals: 'P'.
+	self assert: (TOTest named: name) name equals: name.
+	self assert: (TOTest named: (name copyReplaceAll: 'P>>#testIt' with: 'P>>testIt')) name equals: name
+]
+
+{ #category : 'tests' }
 TOOrderTest >> testSeedStaysWithTheSuite [
 
 	| suite |
@@ -149,6 +160,26 @@ TOOrderTest >> testTestsAreComparedByPlace [
 		assert: (self namesOf: (order without: { order tests first }) tests)
 		equals: #( 'B>>#testOne' 'A>>#testTwo' 'A>>#testOne' 'C>>#testVictim' ).
 	self assert: (self namesOf: (order keeping: { order tests fourth }) tests) equals: #( 'A>>#testOne' )
+]
+
+{ #category : 'tests' }
+TOOrderTest >> testTestsNamed [
+	"The first two names differ only by a #."
+
+	| order |
+	order := TOOrder suites:
+		         { (TOSuite named: 'S' tests: (#( 'testIt(#a->#(b))' 'testIt(#a->#(#b))' ) withIndexCollect: [ :each :index |
+					           TOTest
+						           builderName: 'P'
+						           className: 'P'
+						           selector: 'testIt'
+						           index: index
+						           label: each ])) }.
+	#( 'P>>#testIt(#a->#(#b))' 'P>>testIt(#a->#(#b))' ) do: [ :each |
+		self assert: (self namesOf: (order testsNamed: each)) equals: #( 'P>>#testIt(#a->#(#b))' ) ].
+	self assert: (self namesOf: (order testsNamed: 'P>>#testIt(#a->#(b))')) equals: #( 'P>>#testIt(#a->#(b))' ).
+	#( 'P>>testIt(a->(b))' 'P>>testIt' ) do: [ :each | self assert: (order testsNamed: each) size equals: 2 ].
+	self assertEmpty: (order testsNamed: 'P>>testIt(a->(c))')
 ]
 
 { #category : 'tests' }

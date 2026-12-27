@@ -153,6 +153,17 @@ TORunTest >> testReadsWhatItWrites [
 ]
 
 { #category : 'tests' }
+TORunTest >> testTestNamedPrefersTheExactName [
+	"The other test failed, and its name differs only by a #."
+
+	| run |
+	run := TORun order: (self orderOf: { ('S' -> #( 'A>>#testOne(#a->#(#b))' 'A>>#testOne(#a->#(b))' )) }).
+	run resultOf: run order tests second put: self failure.
+	self assert: (run testNamed: 'A>>#testOne(#a->#(#b))') identicalTo: run order tests first.
+	self assert: (run testNamed: 'A>>testOne(a->(b))') identicalTo: run order tests second
+]
+
+{ #category : 'tests' }
 TORunTest >> testTestNamedPrefersTheOneThatFailed [
 
 	| run |

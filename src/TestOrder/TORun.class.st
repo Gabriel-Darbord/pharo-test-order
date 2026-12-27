@@ -167,7 +167,7 @@ TORun >> testNamed: aString [
 	"A name can mean several tests, when a class runs twice or when the parameters are left out. The one that failed is meant then."
 
 	| found |
-	found := order tests select: [ :each | each isNamed: aString ].
+	found := order testsNamed: aString.
 	found ifEmpty: [ TOError signal: 'The run has no test named ' , aString ].
 	^ found detect: [ :each | (self resultOf: each) isNotNil and: [ (self resultOf: each) isFailure ] ] ifNone: [ found last ]
 ]

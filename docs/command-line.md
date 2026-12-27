@@ -92,7 +92,7 @@ pharo Tools.image testorder find --image My.image --run all.run \
 
 | Option | Meaning |
 | --- | --- |
-| `--victim` | The test that fails. Without this option, the run must have exactly one failure. |
+| `--victim` | The test that fails, with the name that the reports print. Without this option, the run must have exactly one failure. |
 | `--workers` | How many images may run at once, at least 1. |
 | `--repeat` | How many times a list is replayed to know that its result is stable, at least 1. |
 | `--hiders` | How many tests that hide the failure to look for, in each of the two places. 0 leaves this step out. This step replays the list with each suite of the run, so it can be the longest one for a run with many packages. |
@@ -122,7 +122,7 @@ pharo Tools.image testorder cause --image My.image --test 'FooTest>>#testBar' \
 
 | Option | Meaning |
 | --- | --- |
-| `--test` | The test to explain. Required. A test with parameters has the name that the reports print, such as `'FooTest>>#testBar(#size->3)'`. When two tests of a class have the same name, the first one is taken. |
+| `--test` | The test to explain. Required. A test with parameters has the name that the reports print, such as `'FooTest>>#testBar(#size->3)'`. The `#` signs may be left out, but a test with exactly this name comes first. When two tests of a class have the same name, the first one is taken; with `--run`, the one that failed. |
 | `--run` | A run in which this test failed. The tests that came before it then run before it each time, and a cause that gives another failure than the one of the run is named after the others. By default, the test runs alone. |
 | `--workers` | How many images may run at once, at least 1. More of them than the computer can serve make each one slow, and a slow computer is one of the causes. |
 | `--repeat` | How many times a run is repeated to be sure of a cause. |
